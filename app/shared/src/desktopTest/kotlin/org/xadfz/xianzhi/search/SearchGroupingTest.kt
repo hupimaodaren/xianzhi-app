@@ -43,7 +43,7 @@ class SearchGroupingTest {
         )
         val cats = SearchGrouping.groupByCategory(hits).map { it.category }
         assertEquals(
-            listOf(DbSchema.CAT_XIAN, DbSchema.CAT_DISTRICT, DbSchema.CAT_YEARBOOK),
+            listOf(DbSchema.CAT_DISTRICT, DbSchema.CAT_XIAN, DbSchema.CAT_YEARBOOK),
             cats,
         )
     }

@@ -45,7 +45,7 @@ compose.desktop {
             // （macOS 只发布文字版 DMG，图文版体积过大且 mac 用户可用 Windows 版数据）
             val edition = (project.findProperty("winEdition") as String?) ?: "text"
             // 应用版本（需与 AppInfo.APP_VERSION、androidApp 的 versionName 一致）
-            val appVersion = "0.6.0"
+            val appVersion = "0.7.0"
             packageName = if (edition == "image") "xianzhi-img" else "xianzhi"
             packageVersion = appVersion
             // 注意：jpackage 参数文件按平台 ANSI 编码读取，中文 vendor/menuGroup 会报
