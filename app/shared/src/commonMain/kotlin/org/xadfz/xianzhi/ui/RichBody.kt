@@ -4,8 +4,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
@@ -19,14 +19,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import org.xadfz.xianzhi.data.AppContainer
@@ -64,21 +64,38 @@ private fun InlineParagraph(
     keyword: String?,
 ) {
     val extColors = LocalXianzhiColors.current
+    val bodyFont = LocalBodyFontFamily.current
+    val inkColor = MaterialTheme.colorScheme.onSurface
     val segments = remember(paragraph) { parseSegments(paragraph) }
     val missingFiles = remember(paragraph, container) {
         segments.mapNotNull { (it as? RichSegment.Image)?.file }
             .filter { fileExists(container.missingImagePath(it)) }
-            .toSet()
+            .distinct()
     }
+    // 预加载本段所有缺字图（已去扫描底框转透明墨迹蒙版 + 真实宽高比），随字号等比缩放
+    val loadedGlyphs: Map<String, MissingGlyphAsset?> = if (missingFiles.isEmpty()) {
+        emptyMap()
+    } else {
+        buildMap(missingFiles.size) {
+            for (file in missingFiles) {
+                put(file, rememberMissingGlyph(container.missingImagePath(file)))
+            }
+        }
+    }
+    val glyphHeightSp = (fontSize * 1.15f).sp
+
     val (annotated, inlineContents) = remember(
         paragraph,
         keyword,
         fontSize,
         container,
         missingFiles,
+        loadedGlyphs,
+        inkColor,
         extColors.highlightBackground,
         extColors.onHighlight,
     ) {
+        val missingSet = missingFiles.toHashSet()
         val contents = HashMap<String, InlineTextContent>()
         val text = buildAnnotatedString {
             var imgIndex = 0
@@ -91,21 +108,27 @@ private fun InlineParagraph(
                         extColors.onHighlight,
                     )
                     is RichSegment.Image -> {
-                        if (seg.file in missingFiles) {
+                        if (seg.file in missingSet) {
                             val id = "img$imgIndex"
                             imgIndex++
+                            val asset = loadedGlyphs[seg.file]
+                            val aspect = asset?.aspectRatio ?: 1.0f
+                            val widthSp = (fontSize * 1.15f * aspect).sp
                             appendInlineContent(id, "[字]")
                             contents[id] = InlineTextContent(
-                                Placeholder(1.2.em, 1.2.em, PlaceholderVerticalAlign.Center),
+                                Placeholder(
+                                    width = widthSp,
+                                    height = glyphHeightSp,
+                                    placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
+                                ),
                             ) {
-                                val painter = rememberFilePainter(container.missingImagePath(seg.file))
-                                if (painter != null) {
+                                if (asset != null) {
                                     Image(
-                                        painter = painter,
+                                        painter = asset.painter,
                                         contentDescription = "缺字",
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height((fontSize * 1.2f).dp),
+                                        contentScale = ContentScale.Fit,
+                                        colorFilter = ColorFilter.tint(inkColor),
+                                        modifier = Modifier.fillMaxSize(),
                                     )
                                 }
                             }
@@ -125,8 +148,8 @@ private fun InlineParagraph(
         style = TextStyle(
             fontSize = fontSize.sp,
             lineHeight = (fontSize * lineSpacing).sp,
-            fontFamily = FontFamily.SansSerif,
-            color = MaterialTheme.colorScheme.onSurface,
+            fontFamily = bodyFont,
+            color = inkColor,
             textIndent = indent,
         ),
         modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),

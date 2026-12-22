@@ -42,9 +42,15 @@ fun main() {
         "system" -> null
         else -> org.xadfz.xianzhi.ui.ThemeMode.LIGHT
     }
+    val store = org.xadfz.xianzhi.settings.createSettingsStore()
     if (themeMode != null) {
-        org.xadfz.xianzhi.settings.createSettingsStore()
-            .putInt(SettingsKeys.THEME_MODE, themeMode.value)
+        store.putInt(SettingsKeys.THEME_MODE, themeMode.value)
+    }
+    System.getProperty("shots.fontSize")?.toIntOrNull()?.let {
+        store.putInt(SettingsKeys.FONT_SIZE, it)
+    }
+    System.getProperty("shots.fullCjk")?.toIntOrNull()?.let {
+        store.putInt(SettingsKeys.USE_FULL_CJK_FONT, it)
     }
 
     val container = DesktopDataDeployer.ensureData()

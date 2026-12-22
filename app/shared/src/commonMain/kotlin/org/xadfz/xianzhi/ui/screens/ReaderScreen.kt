@@ -541,6 +541,27 @@ private fun ReaderTypographyPopover(settings: SettingsState) {
                 }
             }
         }
+
+        // 字体切换（全字库生僻字 vs 系统默认）
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "正文字符",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MiniChoiceChip("全字库", settings.useFullCjkFont) {
+                    settings.useFullCjkFont = true
+                }
+                MiniChoiceChip("系统默认", !settings.useFullCjkFont) {
+                    settings.useFullCjkFont = false
+                }
+            }
+        }
     }
 }
 

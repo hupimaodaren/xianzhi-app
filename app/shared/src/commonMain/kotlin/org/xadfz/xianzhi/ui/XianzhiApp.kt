@@ -66,7 +66,10 @@ fun XianzhiApp(
     }
 
     CompositionLocalProvider(LocalSettings provides settings) {
-        XianzhiTheme(themeMode = settings.themeMode) {
+        XianzhiTheme(
+            themeMode = settings.themeMode,
+            useFullCjkFont = settings.useFullCjkFont,
+        ) {
             // 系统返回：仅当存在上级层级时拦截；一级页交给系统（Android 退出 App）
             PlatformBackHandler(enabled = navigator.stack.size > 1) { navigator.back() }
 

@@ -48,6 +48,9 @@ private val DarkExtendedColors = XianzhiExtendedColors(
 
 val LocalXianzhiColors = staticCompositionLocalOf { LightExtendedColors }
 
+/** 当前生效的正文/内容字体：开启全字库时为内置 Noto Sans SC + Plangothic，关闭时为系统默认无衬线 */
+val LocalBodyFontFamily = staticCompositionLocalOf<FontFamily> { FontFamily.SansSerif }
+
 // ---------- 浅色：宣纸 ----------
 private val LightColors = lightColorScheme(
     primary = Color(0xFF8F241D),
@@ -104,31 +107,31 @@ private val DarkColors = darkColorScheme(
 
 private val Serif = FontFamily.Serif
 
-private val XianzhiTypography = Typography(
+private fun buildTypography(bodyFont: FontFamily, headingFont: FontFamily): Typography = Typography(
     displaySmall = TextStyle(
-        fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 38.sp,
+        fontFamily = headingFont, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 38.sp,
     ),
     headlineMedium = TextStyle(
-        fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 34.sp,
+        fontFamily = headingFont, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 34.sp,
     ),
     headlineSmall = TextStyle(
-        fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 32.sp,
+        fontFamily = headingFont, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 32.sp,
     ),
     titleLarge = TextStyle(
-        fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 28.sp,
+        fontFamily = headingFont, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 28.sp,
     ),
     titleMedium = TextStyle(
-        fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 24.sp,
+        fontFamily = headingFont, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 24.sp,
     ),
     titleSmall = TextStyle(
-        fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp,
+        fontFamily = bodyFont, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp,
     ),
-    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 28.sp),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 22.sp),
-    bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 20.sp),
-    labelLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp),
-    labelMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
-    labelSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
+    bodyLarge = TextStyle(fontFamily = bodyFont, fontSize = 16.sp, lineHeight = 28.sp),
+    bodyMedium = TextStyle(fontFamily = bodyFont, fontSize = 14.sp, lineHeight = 22.sp),
+    bodySmall = TextStyle(fontFamily = bodyFont, fontSize = 13.sp, lineHeight = 20.sp),
+    labelLarge = TextStyle(fontFamily = bodyFont, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp),
+    labelMedium = TextStyle(fontFamily = bodyFont, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
+    labelSmall = TextStyle(fontFamily = bodyFont, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
 )
 
 private val XianzhiShapes = Shapes(
@@ -142,6 +145,7 @@ private val XianzhiShapes = Shapes(
 @Composable
 fun XianzhiTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    useFullCjkFont: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val dark = when (themeMode) {
@@ -149,12 +153,18 @@ fun XianzhiTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
+    val bodyFont = if (useFullCjkFont) fullCjkFontFamily() else FontFamily.SansSerif
+    val headingFont = if (useFullCjkFont) fullCjkFontFamily() else Serif
+    val typography = androidx.compose.runtime.remember(bodyFont, headingFont) {
+        buildTypography(bodyFont, headingFont)
+    }
     CompositionLocalProvider(
         LocalXianzhiColors provides if (dark) DarkExtendedColors else LightExtendedColors,
+        LocalBodyFontFamily provides bodyFont,
     ) {
         MaterialTheme(
             colorScheme = if (dark) DarkColors else LightColors,
-            typography = XianzhiTypography,
+            typography = typography,
             shapes = XianzhiShapes,
             content = content,
         )

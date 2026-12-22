@@ -67,4 +67,32 @@ class SettingsStateTest {
         s.searchHardLimit = 999999 // 超上限，被压回
         assertEquals(SettingsState.HARD_MAX, s.searchHardLimit)
     }
+
+    @Test
+    fun fullCjkFontDefaultsOnAndPersists() {
+        val store = MemStore()
+        val s = SettingsState(store)
+        assertEquals(true, s.useFullCjkFont)
+        s.useFullCjkFont = false
+        assertEquals(0, store.map[SettingsKeys.USE_FULL_CJK_FONT])
+        val s2 = SettingsState(store)
+        assertEquals(false, s2.useFullCjkFont)
+    }
+
+    @Test
+    fun inkMaskStripsCreamPaperBackgroundAndKeepsDarkStroke() {
+        // 3x3 模拟偏黄扫描纸底 (#F5F2DC) + 中心黑字 (#181818)
+        val paper = 0xFFF5F2DC.toInt()
+        val ink = 0xFF181818.toInt()
+        val pixels = IntArray(9) { paper }
+        pixels[4] = ink
+        convertToInkMaskPixels(pixels, 3, 3)
+        // 四角纸底变为完全透明
+        assertEquals(0, (pixels[0] ushr 24) and 0xFF)
+        assertEquals(0, (pixels[8] ushr 24) and 0xFF)
+        // 中心黑笔画变为高不透明白墨蒙版
+        val centerAlpha = (pixels[4] ushr 24) and 0xFF
+        kotlin.test.assertTrue(centerAlpha >= 230, "centerAlpha=$centerAlpha")
+        assertEquals(0x00FFFFFF, pixels[4] and 0x00FFFFFF)
+    }
 }

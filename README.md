@@ -20,11 +20,11 @@
 ## 功能
 
 - **浏览**：三大板块（西安市 / 陕西省 / 其他市县）筛选 + 响应式多列类目网格 → 书目 → 多级篇目目录树 → 阅读；目录树支持任意层级展开/收起、一键全部展开/收起、记忆展开状态
-- **阅读**：正文内快捷「Aa 排版」浮层（实时调字号 14–28sp、行距、宣纸浅色/夜读深色/跟随系统主题）、阅读位置记忆、上一篇/下一篇（桌面支持左右方向键）、正文长按/拖拽选择复制
+- **阅读**：正文内快捷「Aa 排版」浮层（实时调字号 14–28sp、行距、宣纸浅色/夜读深色/跟随系统主题、全字库/系统默认字体切换）、阅读位置记忆、上一篇/下一篇（桌面支持左右方向键）、正文长按/拖拽选择复制
+- **生僻字与缺字图**：内置精简全字库字体（Noto Sans SC + Plangothic，SIL OFL 1.1，100% 覆盖全库 Ext A–G 生僻字，支持一键切换系统默认字体）；`⟦img:文件名⟧` 缺字小图按真实宽高比随字号等比缩放并自动去底适配浅/深主题；带图版配图撑满可点击放大
 - **检索**：多核并发 + Horspool 整块预筛全库全文检索（14.8 万篇约 0.3 秒），结果按书目大分类分组展示并支持一键全展开/全收起与分类头吸附；支持提醒阈值与单次上限配置；点击直达正文并定位高亮关键词；返回还原原滚动位置
 - **收藏**：阅读时一键收藏篇目，自定义合集分组管理；支持新建/重命名/删除合集、按合集筛选浏览、在收藏对话框内一步新建合集
-- **图片**：`⟦img:文件名⟧` 标记解析，文字版缺字图内嵌（带 LRU 内存缓存）、带图版配图撑满可点击放大
-- **设置**：实时排版预览与档位步进控制、三段式主题切换、检索阈值档位控制、最近阅读历史（点击续读）、关于页（含 GitHub 官方发布与反馈渠道）
+- **设置**：实时排版预览（含生僻字 `𰛴河` 示例）与档位步进控制、全字库/系统字体切换、三段式主题切换、检索阈值档位控制、最近阅读历史（点击续读）、关于页（含 GitHub 官方发布与反馈渠道）
 
 ## 应用截图
 
@@ -46,28 +46,33 @@
 
 ## 下载
 
-最新版本：[**v0.8.0**](https://github.com/hupimaodaren/xianzhi-app/releases/tag/v0.8.0)
+最新版本：[**v0.8.1**](https://github.com/hupimaodaren/xianzhi-app/releases/tag/v0.8.1)
 
 数据已全部内置，无需单独下载数据文件。
 
 | 平台 | 纯文字版 | 完整图文版 |
 |---|---|---|
-| Android | `xianzhi-0.8.0-android-text.apk` | `xianzhi-0.8.0-android-image.apk` |
-| Windows 安装程序 | `xianzhi-0.8.0-windows-text.exe` | `xianzhi-0.8.0-windows-image.exe` |
-| Windows 便携免安装 | `xianzhi-0.8.0-windows-text-portable.zip` | `xianzhi-0.8.0-windows-image-portable.zip` |
-| macOS（Apple Silicon） | `xianzhi-0.8.0-macos-arm64.dmg` | — |
+| Android | `xianzhi-0.8.1-android-text.apk` | `xianzhi-0.8.1-android-image.apk` |
+| Windows 安装程序 | `xianzhi-0.8.1-windows-text.exe` | `xianzhi-0.8.1-windows-image.exe` |
+| Windows 便携免安装 | `xianzhi-0.8.1-windows-text-portable.zip` | `xianzhi-0.8.1-windows-image-portable.zip` |
+| macOS（Apple Silicon） | `xianzhi-0.8.1-macos-arm64.dmg` | — |
 
 同一 Release 内提供 `SHA256SUMS.txt`，下载后可校验完整性：
 
 ```bash
 # Windows PowerShell
-Get-FileHash xianzhi-0.8.0-windows-text.exe -Algorithm SHA256
+Get-FileHash xianzhi-0.8.1-windows-text.exe -Algorithm SHA256
 
 # macOS
-shasum -a 256 xianzhi-0.8.0-macos-arm64.dmg
+shasum -a 256 xianzhi-0.8.1-macos-arm64.dmg
 ```
 
 > 说明：早期 `data v1` Release 中的数据资产已清空；当前 CI 构建数据源统一为 `data-v3`，数据随安装包内置分发。
+
+### v0.8.1 主要更新（全字库生僻字开关 + 缺字小图等比缩放与无底框融合）
+
+1. **内置全字库字体与一键开关**：合并 **Noto Sans SC** 与 **Plangothic（遍黑体）**（SIL OFL 1.1，单文件仅 6.64 MB），100% 覆盖全库 14.8 万篇正文涉及的全部 CJK Ext A–G 生僻字（如 `𰛴`、`𰻞`、`𪨷`、`𫭼`、`㠇`、`㸐`）；在设置页和阅读页「Aa 排版」浮层均可随时在「全字库字体 / 系统默认」间切换。
+2. **缺字小图渲染升级**：按小图真实宽高比计算 `sp` 占位尺寸，严格随 14–28sp 字号与系统字体缩放同步放大缩小；解码时自适应去除扫描纸底并转为透明墨迹蒙版，浅色宣纸与深色夜读模式下均无底框且与正文墨色自然融合。
 
 ### v0.8.0 主要更新（性能优化 + Stitch 全新简洁 UI）
 
@@ -104,7 +109,7 @@ shasum -a 256 xianzhi-0.8.0-macos-arm64.dmg
 
 ### macOS
 
-1. 下载 `xianzhi-0.8.0-macos-arm64.dmg`，双击打开后把「西安志」拖入「应用程序」
+1. 下载 `xianzhi-0.8.1-macos-arm64.dmg`，双击打开后把「西安志」拖入「应用程序」
 2. 首次启动会被 Gatekeeper 拦截（未做代码签名与公证）：在「系统设置 → 隐私与安全性」页底部点击「仍要打开」，或对 App 右键选择「打开」
 3. 设置与数据存放在 `~/Library/Application Support/xianzhi`
 4. 系统要求：macOS 11 及以上，Apple Silicon（M 系列）原生运行；Intel Mac 需通过 Rosetta 2 运行

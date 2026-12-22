@@ -42,6 +42,7 @@ import org.xadfz.xianzhi.AppInfo
 import org.xadfz.xianzhi.data.AppContainer
 import org.xadfz.xianzhi.history.HistoryEntry
 import org.xadfz.xianzhi.ui.AppNavigator
+import org.xadfz.xianzhi.ui.LocalBodyFontFamily
 import org.xadfz.xianzhi.ui.LocalIcons
 import org.xadfz.xianzhi.ui.LocalSettings
 import org.xadfz.xianzhi.ui.Route
@@ -212,11 +213,11 @@ private fun TypographySettingsCard(settings: SettingsState, isCompact: Boolean) 
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        "长安自古帝王州，周秦汉唐十余朝建都于此。凡修地方之志，贵在考镜源流、详核建制，以备一方文献之征。",
+                        "长安自古帝王州，红光路𰛴河畔，周秦汉唐十余朝建都于此。凡修地方之志，贵在考镜源流、详核建制，以备一方文献之征。",
                         style = TextStyle(
                             fontSize = settings.fontSize.sp,
                             lineHeight = (settings.fontSize * settings.lineSpacing).sp,
-                            fontFamily = FontFamily.SansSerif,
+                            fontFamily = LocalBodyFontFamily.current,
                             color = MaterialTheme.colorScheme.onSurface,
                             textIndent = TextIndent(firstLine = (settings.fontSize * 2).sp),
                         ),
@@ -224,7 +225,7 @@ private fun TypographySettingsCard(settings: SettingsState, isCompact: Boolean) 
                 }
             }
 
-            // 字号控制：常用档位 + A− / A+ 全范围精调（14..28sp）
+            // 字号与行距控制
             if (isCompact) {
                 FontSizeControls(settings)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -237,6 +238,37 @@ private fun TypographySettingsCard(settings: SettingsState, isCompact: Boolean) 
                 ) {
                     Box(Modifier.weight(1.2f)) { FontSizeControls(settings) }
                     Box(Modifier.weight(1f)) { LineSpacingControls(settings) }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            // 字体字库切换：内置全字库（覆盖 Ext A–G 生僻字）vs 系统默认字体
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "生僻字字库",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        "内置全字库完整支持「𰛴」「𰻞」「𪨷」「𫭼」等扩展生僻字",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    StepPill("全字库字体", selected = settings.useFullCjkFont) {
+                        settings.useFullCjkFont = true
+                    }
+                    StepPill("系统默认", selected = !settings.useFullCjkFont) {
+                        settings.useFullCjkFont = false
+                    }
                 }
             }
         }
@@ -567,7 +599,7 @@ private fun AboutCard(stats: Pair<Int, Int>?) {
                 )
             }
             Text(
-                "版权声明：正文及配图著作权归西安市地方志办公室及各编纂单位所有，仅供个人学习研究使用，转载请注明出处。软件代码以 MIT 协议开源。",
+                "版权声明：正文及配图著作权归西安市地方志办公室及各编纂单位所有，仅供个人学习研究使用，转载请注明出处。软件代码以 MIT 协议开源；内置全字库字体基于 Noto Sans SC 与 Plangothic（SIL OFL 1.1）。",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.outline,
             )

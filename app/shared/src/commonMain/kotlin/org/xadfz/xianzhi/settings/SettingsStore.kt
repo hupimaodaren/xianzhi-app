@@ -20,6 +20,7 @@ object SettingsKeys {
     const val FONT_SIZE = "font_size"        // 14..28，默认 16
     const val LINE_SPACING = "line_spacing"   // 1.2..2.0，默认 1.5
     const val THEME_MODE = "theme_mode"       // 0 跟随系统 / 1 浅色 / 2 深色
+    const val USE_FULL_CJK_FONT = "use_full_cjk_font" // 1 内置全字库字体（默认）/ 0 系统默认字体
     const val SEARCH_HISTORY = "search_history"
     const val SEARCH_SOFT_LIMIT = "search_soft_limit"  // 100..5000，默认 500
     const val SEARCH_HARD_LIMIT = "search_hard_limit"  // soft..50000，默认 2000

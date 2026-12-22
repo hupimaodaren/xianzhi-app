@@ -106,6 +106,9 @@ android {
         minSdk = 24
     }
 
+    // 共享内置全字库字体（commonMain/resources/fonts/xianzhi_cjk.ttf）一并打包到 Android assets，避免双份存储
+    sourceSets["main"].assets.srcDir("src/commonMain/resources")
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

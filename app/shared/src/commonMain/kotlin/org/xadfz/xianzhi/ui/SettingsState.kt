@@ -47,6 +47,16 @@ class SettingsState(private val store: SettingsStore) {
             store.putInt(SettingsKeys.THEME_MODE, value.value)
         }
 
+    // 字体切换：true=内置全字库字体（Noto Sans SC + Plangothic，完整显示生僻扩展字）；false=系统默认字体
+    private val _useFullCjkFont = mutableStateOf(store.getInt(SettingsKeys.USE_FULL_CJK_FONT, 1) != 0)
+    var useFullCjkFont: Boolean
+        get() = _useFullCjkFont.value
+        set(value) {
+            if (value == _useFullCjkFont.value) return
+            _useFullCjkFont.value = value
+            store.putInt(SettingsKeys.USE_FULL_CJK_FONT, if (value) 1 else 0)
+        }
+
     // 检索阈值：超过软阈值时询问是否继续，达到硬阈值时强制终止；修改即时生效并持久化
     private val _searchSoftLimit = mutableIntStateOf(
         store.getInt(SettingsKeys.SEARCH_SOFT_LIMIT, DEFAULT_SEARCH_SOFT_LIMIT),
