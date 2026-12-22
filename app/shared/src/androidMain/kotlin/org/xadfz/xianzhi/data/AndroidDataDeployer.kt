@@ -12,11 +12,11 @@ import java.io.File
 
 /**
  * 首启数据部署：db 随 APK 打包在 assets，首次启动流式复制到 filesDir/data
- * （约 61MB，显示进度），之后只读打开。缺字图/配图同样从 assets 补齐。
- * 格式版本不符（v1 旧版升级等）时一次性重新部署内置库（db_format.txt 标记）。
+ * （显示实时进度），之后只读打开。缺字图/配图同样从 assets 补齐。
+ * 格式版本不符（含同为 v2 但数据包扩容的覆盖升级）时一次性重新部署内置库。
  */
 object AndroidDataDeployer {
-    /** -1=进行中（不确定进度），1=完成 */
+    /** -1=进行中（不确定进度），0..1=确定进度，1=完成 */
     var progress by mutableStateOf(-1f)
         private set
     var message by mutableStateOf("准备数据…")
@@ -31,16 +31,15 @@ object AndroidDataDeployer {
         val dbName = if (imageEdition) ASSET_IMG_DB else ASSET_DB
         val dbFile = File(dir, dbName)
 
-        // 格式与版本守卫：记录 "<format>-<appVersion>"（如 "2-0.7.0"）。
-        // 文件缺失或版本不符（包括同为 v2 但数据包扩容的覆盖升级）时重新部署内置库，
-        // 并增量补齐缺失的缺字图/配图（已存在的同名图跳过）。
+        // 格式与版本守卫：记录 "<format>-<appVersion>"。
+        // 文件缺失或版本不符时重新部署内置库，并增量补齐缺失的缺字图/配图。
         val expectedMarker = "${DbFormat.FORMAT_VERSION}-${AppInfo.APP_VERSION}"
         val marker = File(dir, FORMAT_MARKER)
         val upgrading = dbFile.exists() && readMarker(marker) != expectedMarker
         if (!dbFile.exists() || upgrading) {
-            message = if (upgrading) "正在升级数据库（一次性，约需 1 分钟）…"
-            else "正在复制数据库（首次启动约需 1 分钟）…"
-            copyAssetFile(ctx, dbName, dbFile)
+            message = if (upgrading) "正在升级志书数据库（一次性）…"
+            else "正在释放内置志书数据库（首次启动）…"
+            copyAssetFile(ctx, dbName, dbFile, reportProgress = true)
         }
 
         val missingDir = File(dir, DIR_MISSING)
@@ -71,8 +70,6 @@ object AndroidDataDeployer {
 
     private const val ASSET_DB = "xianzhi.db"
     private const val ASSET_IMG_DB = "xianzhi_img.db"
-
-    /** 已部署库的格式版本标记文件（内容为 DbFormat.FORMAT_VERSION） */
     private const val FORMAT_MARKER = "db_format.txt"
 
     // assets 内必须用 ASCII 目录名（aapt2 编码限制）；复制到 filesDir 后仍用 ASCII 名
@@ -87,15 +84,34 @@ object AndroidDataDeployer {
     private fun readMarker(marker: File): String? =
         runCatching { marker.readText().trim() }.getOrNull()
 
-    private fun copyAssetFile(ctx: Context, asset: String, dest: File) {
+    private fun assetSize(ctx: Context, asset: String): Long =
+        runCatching { ctx.assets.openFd(asset).use { it.length } }.getOrDefault(-1L)
+
+    private fun copyAssetFile(
+        ctx: Context,
+        asset: String,
+        dest: File,
+        reportProgress: Boolean = false,
+    ) {
         dest.parentFile?.mkdirs()
+        val total = if (reportProgress) assetSize(ctx, asset) else -1L
+        if (reportProgress) progress = if (total > 0) 0f else -1f
+        var copied = 0L
+        var lastReported = 0L
         ctx.assets.open(asset).use { input ->
-            dest.outputStream().use { output ->
-                val buf = ByteArray(64 * 1024)
+            dest.outputStream().buffered(128 * 1024).use { output ->
+                val buf = ByteArray(128 * 1024)
                 while (true) {
                     val n = input.read(buf)
                     if (n < 0) break
                     output.write(buf, 0, n)
+                    if (reportProgress && total > 0) {
+                        copied += n
+                        if (copied - lastReported >= 1024 * 1024) {
+                            lastReported = copied
+                            progress = (copied.toFloat() / total).coerceIn(0f, 0.99f)
+                        }
+                    }
                 }
             }
         }

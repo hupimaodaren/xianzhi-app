@@ -25,14 +25,17 @@ class FavoritesRepository(dbPath: String = "${userDataDirPath()}/favorites.db") 
         private set
 
     init {
-        db.exec("""
+        db.exec(
+            """
             CREATE TABLE IF NOT EXISTS collections (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL UNIQUE,
                 sort INTEGER NOT NULL DEFAULT 0
             )
-        """.trimIndent())
-        db.exec("""
+            """.trimIndent(),
+        )
+        db.exec(
+            """
             CREATE TABLE IF NOT EXISTS favorites (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 article_id INTEGER NOT NULL UNIQUE,
@@ -44,9 +47,11 @@ class FavoritesRepository(dbPath: String = "${userDataDirPath()}/favorites.db") 
                 created_at INTEGER NOT NULL,
                 FOREIGN KEY (collection_id) REFERENCES collections(id) ON DELETE SET NULL
             )
-        """.trimIndent())
+            """.trimIndent(),
+        )
+        // article_id 已声明 UNIQUE，SQLite 自动维护唯一索引，仅需为 collection_id 建索引
         db.exec("CREATE INDEX IF NOT EXISTS idx_fav_coll ON favorites(collection_id)")
-        db.exec("CREATE INDEX IF NOT EXISTS idx_fav_article ON favorites(article_id)")
+        db.exec("CREATE INDEX IF NOT EXISTS idx_fav_created ON favorites(created_at DESC)")
         // SQLite 默认关闭外键，需显式开启，否则 ON DELETE SET NULL 不生效
         db.exec("PRAGMA foreign_keys=ON")
     }
@@ -54,12 +59,14 @@ class FavoritesRepository(dbPath: String = "${userDataDirPath()}/favorites.db") 
     private fun bump() { version++ }
 
     /** 全部合集（按 sort、id 排序） */
+    @Synchronized
     fun listCollections(): List<Collection> =
         db.query("SELECT id, name, sort FROM collections ORDER BY sort, id").map {
             Collection(it.getLong(0), it.getString(1).orEmpty(), it.getInt(2))
         }
 
     /** 新建合集；返回新合集 id，名称为空或重名时返回 null */
+    @Synchronized
     fun createCollection(name: String): Long? {
         val n = name.trim()
         if (n.isEmpty()) return null
@@ -72,6 +79,7 @@ class FavoritesRepository(dbPath: String = "${userDataDirPath()}/favorites.db") 
         }.getOrNull()
     }
 
+    @Synchronized
     fun renameCollection(id: Long, name: String): Boolean {
         val n = name.trim()
         if (n.isEmpty()) return false
@@ -83,6 +91,7 @@ class FavoritesRepository(dbPath: String = "${userDataDirPath()}/favorites.db") 
     }
 
     /** 删除合集；其下收藏因 ON DELETE SET NULL 自动变为未分组 */
+    @Synchronized
     fun deleteCollection(id: Long) {
         db.exec("DELETE FROM collections WHERE id = ?", id)
         bump()
@@ -92,6 +101,7 @@ class FavoritesRepository(dbPath: String = "${userDataDirPath()}/favorites.db") 
      * 列出收藏。
      * @param collectionId 合集 id；null=全部，0 或负数=未分组
      */
+    @Synchronized
     fun listFavorites(collectionId: Long?): List<Favorite> {
         val sql = when {
             collectionId == null ->
@@ -105,10 +115,12 @@ class FavoritesRepository(dbPath: String = "${userDataDirPath()}/favorites.db") 
         return rows.map { it.toFavorite() }
     }
 
+    @Synchronized
     fun isFavorited(articleId: Long): Boolean =
         db.query("SELECT 1 FROM favorites WHERE article_id = ?", articleId).isNotEmpty()
 
     /** 按篇号取收藏（阅读页每次打开都要查一次，故直接按唯一索引定位，不做全表加载） */
+    @Synchronized
     fun getFavoriteByArticleId(articleId: Long): Favorite? =
         db.query(
             "SELECT id, article_id, title, book_id, book_title, cat, collection_id, created_at " +
@@ -128,6 +140,7 @@ class FavoritesRepository(dbPath: String = "${userDataDirPath()}/favorites.db") 
     )
 
     /** 收藏到指定合集；collectionId=null 表示未分组。已收藏则更新合集归属。 */
+    @Synchronized
     fun addFavorite(
         articleId: Long,
         title: String,
@@ -137,7 +150,7 @@ class FavoritesRepository(dbPath: String = "${userDataDirPath()}/favorites.db") 
         collectionId: Long? = null,
     ) {
         val now = System.currentTimeMillis()
-        // 已存在则更新合集与时间（保证再次收藏刷新排序）
+        // 兼容 Android API 24（SQLite 3.9，不支持 ON CONFLICT DO UPDATE）
         val exists = db.query("SELECT id FROM favorites WHERE article_id = ?", articleId).firstOrNull()
         if (exists != null) {
             db.exec(
@@ -153,12 +166,14 @@ class FavoritesRepository(dbPath: String = "${userDataDirPath()}/favorites.db") 
         bump()
     }
 
+    @Synchronized
     fun removeFavorite(articleId: Long) {
         db.exec("DELETE FROM favorites WHERE article_id = ?", articleId)
         bump()
     }
 
     /** 切换收藏状态：未收藏→加入未分组；已收藏→移除。返回操作后的收藏状态。 */
+    @Synchronized
     fun toggleFavorite(
         articleId: Long,
         title: String,
@@ -176,10 +191,12 @@ class FavoritesRepository(dbPath: String = "${userDataDirPath()}/favorites.db") 
     }
 
     /** 把某篇收藏移动到指定合集；collectionId=null 移至未分组 */
+    @Synchronized
     fun moveToCollection(articleId: Long, collectionId: Long?) {
         db.exec("UPDATE favorites SET collection_id = ? WHERE article_id = ?", collectionId, articleId)
         bump()
     }
 
+    @Synchronized
     fun close() = db.close()
 }

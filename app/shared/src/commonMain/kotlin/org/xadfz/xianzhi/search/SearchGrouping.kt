@@ -27,8 +27,9 @@ object SearchGrouping {
         if (hits.isEmpty()) return emptyList()
         val byCat = LinkedHashMap<String, MutableList<SearchHit>>()
         for (h in hits) byCat.getOrPut(h.cat) { mutableListOf() }.add(h)
+        val orderSet = order.toHashSet()
         val ordered = order.filter { byCat.containsKey(it) } +
-            byCat.keys.filter { it !in order }
+            byCat.keys.filter { it !in orderSet }
         return ordered.map { SearchGroup(it, byCat.getValue(it)) }
     }
 }

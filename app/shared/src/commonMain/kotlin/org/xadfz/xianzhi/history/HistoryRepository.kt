@@ -34,6 +34,9 @@ class HistoryRepository(dbPath: String = "${userDataDirPath()}/history.db") {
     /** 最近一次写入使用的时间戳，保证同毫秒内多次写入也能排出先后 */
     private var lastStamp: Long = 0L
 
+    /** 内存中维护条数，未超上限时免执行冗余的淘汰 DELETE 子查询 */
+    private var cachedCount: Int = 0
+
     init {
         db.exec(
             """
@@ -46,40 +49,42 @@ class HistoryRepository(dbPath: String = "${userDataDirPath()}/history.db") {
             )
             """.trimIndent(),
         )
-        lastStamp = db.query("SELECT COALESCE(MAX(last_read_at), 0) FROM reading_history")
-            .firstOrNull()?.getLong(0) ?: 0L
+        db.exec("CREATE INDEX IF NOT EXISTS idx_history_time ON reading_history(last_read_at DESC)")
+        val row = db.query("SELECT COALESCE(MAX(last_read_at), 0), COUNT(*) FROM reading_history").firstOrNull()
+        lastStamp = row?.getLong(0) ?: 0L
+        cachedCount = row?.getInt(1) ?: 0
     }
 
     private fun bump() { version++ }
 
-    /**
-     * 下一次写入使用的时间戳：取当前毫秒与「上一次写入 + 1」的较大值。
-     *
-     * 主键是 article_id，rowid 与 article_id 同值，无法再用 rowid 决胜写入先后；
-     * 而连续 record（尤其重读同一篇）常落在同一毫秒内，只靠 last_read_at 排序会让
-     * 「刚读过的那篇」排不到最前。这里用单调递增的时间戳保证顺序确定。
-     */
     private fun nextStamp(): Long {
         val now = maxOf(System.currentTimeMillis(), lastStamp + 1)
         lastStamp = now
         return now
     }
 
-    /** 记录一次阅读；同篇重读更新为最新时间（排序置顶），随后按上限淘汰最旧记录 */
+    /** 记录一次阅读；同篇重读更新为最新时间（排序置顶），仅在超过上限时淘汰最旧记录 */
+    @Synchronized
     fun record(articleId: Long, title: String, bookId: String, bookTitle: String) {
         val now = nextStamp()
         db.exec(
             "INSERT OR REPLACE INTO reading_history(article_id, title, book_id, book_title, last_read_at) VALUES(?,?,?,?,?)",
             articleId, title, bookId, bookTitle, now,
         )
-        db.exec(
-            "DELETE FROM reading_history WHERE article_id NOT IN " +
-                "(SELECT article_id FROM reading_history ORDER BY last_read_at DESC LIMIT $MAX_ENTRIES)",
-        )
+        // INSERT OR REPLACE 可能是重读更新，上界估算 +1；仅达上限才查实并淘汰
+        cachedCount++
+        if (cachedCount > MAX_ENTRIES) {
+            db.exec(
+                "DELETE FROM reading_history WHERE article_id NOT IN " +
+                    "(SELECT article_id FROM reading_history ORDER BY last_read_at DESC LIMIT $MAX_ENTRIES)",
+            )
+            cachedCount = db.query("SELECT COUNT(*) FROM reading_history").firstOrNull()?.getInt(0) ?: 0
+        }
         bump()
     }
 
     /** 全部历史，按最近阅读时间倒序 */
+    @Synchronized
     fun list(): List<HistoryEntry> =
         db.query(
             "SELECT article_id, title, book_id, book_title, last_read_at " +
@@ -94,19 +99,25 @@ class HistoryRepository(dbPath: String = "${userDataDirPath()}/history.db") {
             )
         }
 
+    @Synchronized
     fun count(): Int =
         db.query("SELECT COUNT(*) FROM reading_history").firstOrNull()?.getInt(0) ?: 0
 
+    @Synchronized
     fun remove(articleId: Long) {
         db.exec("DELETE FROM reading_history WHERE article_id = ?", articleId)
+        cachedCount = (cachedCount - 1).coerceAtLeast(0)
         bump()
     }
 
+    @Synchronized
     fun clear() {
         db.exec("DELETE FROM reading_history")
+        cachedCount = 0
         bump()
     }
 
+    @Synchronized
     fun close() = db.close()
 
     companion object {

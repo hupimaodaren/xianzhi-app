@@ -129,4 +129,15 @@ class QueriesSearchPageTest {
         assertEquals(listOf("另一书目"), queries.booksOfCategory("另一栏目").map { it.title })
         assertTrue(queries.booksOfCategory("不存在栏目").isEmpty())
     }
+
+    @Test
+    fun byteMatcherMatchesUtf8AndBoundaries() {
+        val text = "长安古城大雁塔与关中书院记事".encodeToByteArray()
+        assertEquals(0, BodyReader.bytesIndexOf(text, 0, text.size, "长安".encodeToByteArray()))
+        assertTrue(BodyReader.bytesIndexOf(text, 0, text.size, "关中书院".encodeToByteArray()) > 0)
+        assertEquals(-1, BodyReader.bytesIndexOf(text, 0, text.size, "不存在".encodeToByteArray()))
+        // 区间裁剪：前半段不含「关中书院」
+        val half = text.size / 2
+        assertEquals(-1, BodyReader.bytesIndexOf(text, 0, half, "关中书院".encodeToByteArray()))
+    }
 }

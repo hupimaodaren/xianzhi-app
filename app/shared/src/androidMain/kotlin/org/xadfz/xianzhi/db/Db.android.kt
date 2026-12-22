@@ -8,50 +8,49 @@ import java.util.zip.Inflater
 actual fun openReadOnlyDatabase(path: String): Db =
     AndroidDb(SQLiteDatabase.openDatabase(path, null, SQLiteDatabase.OPEN_READONLY))
 
-/** zlib 解压（正文块），java.util.zip 内置实现。 */
-actual fun inflateZlib(data: ByteArray): ByteArray {
-    val inflater = Inflater()
-    try {
-        inflater.setInput(data)
-        val out = ByteArray(1 shl 18)
-        var buf = ByteArray(0)
-        while (!inflater.finished()) {
-            val n = inflater.inflate(out)
-            if (n == 0 && inflater.needsInput()) break
-            buf += out.copyOf(n)
+private val threadInflater = object : ThreadLocal<Inflater>() {
+    override fun initialValue(): Inflater = Inflater()
+}
+private val threadScratch = object : ThreadLocal<ByteArray>() {
+    override fun initialValue(): ByteArray = ByteArray(1 shl 18) // 256 KB
+}
+
+/** zlib 解压（正文块），复用当前线程的 Inflater 与缓冲区，消除重复分配与二次拷贝。 */
+actual fun <T> withInflatedZlib(data: ByteArray, block: (bytes: ByteArray, length: Int) -> T): T {
+    val inflater = threadInflater.get() ?: Inflater().also { threadInflater.set(it) }
+    inflater.reset()
+    inflater.setInput(data)
+    var buf = threadScratch.get() ?: ByteArray(1 shl 18).also { threadScratch.set(it) }
+    var total = 0
+    while (!inflater.finished()) {
+        if (total == buf.size) {
+            buf = buf.copyOf(buf.size * 2)
+            threadScratch.set(buf)
         }
-        return buf
-    } finally {
-        inflater.end()
+        val n = inflater.inflate(buf, total, buf.size - total)
+        if (n == 0 && (inflater.needsInput() || inflater.needsDictionary())) break
+        total += n
     }
+    return block(buf, total)
 }
 
 /** Android 可写打开：收藏库等用户数据。 */
 actual fun openWritableDatabase(path: String): WritableDb =
     AndroidDb(SQLiteDatabase.openOrCreateDatabase(path, null))
 
-private class AndroidRow(private val values: Array<Any?>) : Row {
-    override fun getString(index: Int): String? = when (val v = values[index]) {
-        null -> null
-        is String -> v
-        is ByteArray -> String(v, Charsets.UTF_8)
-        else -> v.toString()
-    }
-    override fun getLong(index: Int): Long = when (val v = values[index]) {
-        is Number -> v.toLong()
-        is String -> v.toLongOrNull() ?: 0L
-        else -> 0L
-    }
-    override fun getInt(index: Int): Int = when (val v = values[index]) {
-        is Number -> v.toInt()
-        is String -> v.toIntOrNull() ?: 0
-        else -> 0
-    }
-    override fun getBytes(index: Int): ByteArray? = when (val v = values[index]) {
-        is ByteArray -> v
-        is String -> v.toByteArray(Charsets.UTF_8)
-        else -> null
-    }
+/** 零分配游标视图：直接从 Cursor 读取当前行字段 */
+private class CursorRow(private val cursor: Cursor) : Row {
+    override fun getString(index: Int): String? =
+        if (cursor.isNull(index)) null else cursor.getString(index)
+
+    override fun getLong(index: Int): Long =
+        if (cursor.isNull(index)) 0L else cursor.getLong(index)
+
+    override fun getInt(index: Int): Int =
+        if (cursor.isNull(index)) 0 else cursor.getInt(index)
+
+    override fun getBytes(index: Int): ByteArray? =
+        if (cursor.isNull(index)) null else cursor.getBlob(index)
 }
 
 private class AndroidDb(private val db: SQLiteDatabase) : WritableDb {
@@ -59,20 +58,21 @@ private class AndroidDb(private val db: SQLiteDatabase) : WritableDb {
         db.rawQuery(sql, Array(args.size) { args[it]?.toString() }).use { cursor ->
             val rows = ArrayList<Row>(cursor.count)
             while (cursor.moveToNext()) {
-                rows.add(AndroidRow(Array(cursor.columnCount) { i -> cell(cursor, i) }))
+                rows.add(ArrayRow(Array(cursor.columnCount) { i -> cell(cursor, i) }))
             }
             return rows
         }
     }
 
-    /**
-     * 按存储类型取值：BLOB 取字节（正文块），整数/浮点按原类型取值，
-     * 其余取字符串。
-     *
-     * 数值列若统一按字符串取回，全库扫描（3.9 万行 × 4 个数值列）会多出
-     * 十几万次「整数转字符串再解析回整数」的开销，故此处保留类型。
-     * AndroidRow 对 Number 与 String 的处理结果一致，行为不变。
-     */
+    override fun queryEach(sql: String, vararg args: Any?, onRow: (Row) -> Unit) {
+        db.rawQuery(sql, Array(args.size) { args[it]?.toString() }).use { cursor ->
+            val row = CursorRow(cursor)
+            while (cursor.moveToNext()) {
+                onRow(row)
+            }
+        }
+    }
+
     private fun cell(cursor: Cursor, i: Int): Any? = when (cursor.getType(i)) {
         Cursor.FIELD_TYPE_BLOB -> cursor.getBlob(i)
         Cursor.FIELD_TYPE_INTEGER -> cursor.getLong(i)

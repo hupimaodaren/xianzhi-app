@@ -45,7 +45,7 @@ compose.desktop {
             // （macOS 只发布文字版 DMG，图文版体积过大且 mac 用户可用 Windows 版数据）
             val edition = (project.findProperty("winEdition") as String?) ?: "text"
             // 应用版本（需与 AppInfo.APP_VERSION、androidApp 的 versionName 一致）
-            val appVersion = "0.7.0"
+            val appVersion = "0.8.0"
             packageName = if (edition == "image") "xianzhi-img" else "xianzhi"
             packageVersion = appVersion
             // 注意：jpackage 参数文件按平台 ANSI 编码读取，中文 vendor/menuGroup 会报
@@ -112,8 +112,12 @@ val screenshotTask = tasks.register<JavaExec>("screenshot") {
     group = "verification"
     description = "离屏渲染界面截图到 build/screenshots"
     mainClass.set("org.xadfz.xianzhi.desktop.ScreenshotKt")
-    // skiko 会把原生库解包到 -Dskiko.cache.dir（及 java.io.tmpdir），目录必须先存在
-    doFirst { File(skikoCachePath).mkdirs() }
+    // skiko 与 sqlite-jdbc 会把原生库解包到 -Dskiko.cache.dir 及 java.io.tmpdir，目录必须先存在
+    val tmpDirPath = layout.buildDirectory.dir("tmp").get().asFile.absolutePath
+    doFirst {
+        File(skikoCachePath).mkdirs()
+        File(tmpDirPath).mkdirs()
+    }
     classpath = sourceSets["main"].runtimeClasspath + files(sqliteFullJar)
     dependsOn(tasks.named("classes"))
     jvmArgs(
@@ -123,7 +127,7 @@ val screenshotTask = tasks.register<JavaExec>("screenshot") {
         // skiko 找不到预置原生库时会把 so/dylib 解包到 skiko.data.path（默认 ~/.skiko，
         // 沙箱下主目录不可写，mkdirs 失败后 createTempFile 报 No such file or directory）。
         "-Dskiko.data.path=" + layout.buildDirectory.dir("skiko").get().asFile.absolutePath,
-        "-Djava.io.tmpdir=" + layout.buildDirectory.dir("tmp").get().asFile.absolutePath,
+        "-Djava.io.tmpdir=$tmpDirPath",
     )
     // 截图参数透传：Gradle 不会把 -P 项目属性或 -D 系统属性自动带进渲染进程。
     // 支持 gradle :desktopApp:screenshot -Pshots.theme=dark -Pshots.only=reader，

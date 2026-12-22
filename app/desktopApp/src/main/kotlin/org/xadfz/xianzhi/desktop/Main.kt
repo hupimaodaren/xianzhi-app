@@ -17,8 +17,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
+import org.jetbrains.skia.Image as SkiaImage
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -54,10 +56,20 @@ fun main() = application {
     val winW = System.getenv("XIANZHI_WIDTH")?.toIntOrNull() ?: 1024
     val winH = System.getenv("XIANZHI_HEIGHT")?.toIntOrNull() ?: 768
 
+    val windowIcon = remember {
+        runCatching {
+            val stream = Thread.currentThread().contextClassLoader?.getResourceAsStream("icon.png")
+            stream?.use { BitmapPainter(SkiaImage.makeFromEncoded(it.readBytes()).toComposeImageBitmap()) }
+        }.getOrNull()
+    }
+
     Window(
-        onCloseRequest = ::exitApplication,
+        onCloseRequest = {
+            container?.close()
+            exitApplication()
+        },
         title = AppInfo.APP_NAME,
-        icon = painterResource("icon.png"),
+        icon = windowIcon,
         state = rememberWindowState(size = DpSize(winW.dp, winH.dp)),
     ) {
         val ready = container

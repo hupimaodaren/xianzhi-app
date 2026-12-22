@@ -51,11 +51,11 @@ private class Node(
 )
 
 private fun Node.frozen(): TocGroup {
-    val children = childOrder.sortedBy { it.first }.flatMap { (_, c) ->
+    val children = childOrder.sortedBy { it.first }.mapNotNull { (_, c) ->
         when (c) {
-            is Node -> listOf(c.frozen())
-            is Article -> listOf(TocLeaf(c))
-            else -> emptyList()
+            is Node -> c.frozen()
+            is Article -> TocLeaf(c)
+            else -> null
         }
     }
     // 子孙篇目数：子分组递归其自身计数，子文章计 1；该层级自身文章的「读本篇」也计入
@@ -72,7 +72,7 @@ private fun Node.frozen(): TocGroup {
 }
 
 private fun segments(path: String): List<String> =
-    path.split('/').filter { it.isNotBlank() }
+    if (path.isBlank()) emptyList() else path.split('/').filter { it.isNotBlank() }
 
 fun buildToc(articles: List<Article>): List<TocNode> {
     val root = Node("", "", 0)
@@ -88,46 +88,52 @@ fun buildToc(articles: List<Article>): List<TocNode> {
         return n
     }
 
+    // 预拆分一次路径，避免两遍遍历重复 split
+    val splitPaths = Array(articles.size) { i -> segments(articles[i].path) }
+    val leafGroupKeys = Array<String?>(articles.size) { null }
+
     // 第一遍：只建分组骨架，避免文章先挂成叶子后又被同名分组替代导致重复。
-    // 分组位次取它首次出现时的 articles 下标。
-    articles.forEachIndexed { i, a ->
+    for (i in articles.indices) {
+        val segs = splitPaths[i]
+        if (segs.isEmpty()) continue
         var key = ""
-        for (s in segments(a.path)) {
+        for (s in segs) {
             key = if (key.isEmpty()) s else "$key/$s"
             groupFor(key, i)
         }
+        leafGroupKeys[i] = key
     }
-    // 第二遍：文章挂到 path 末级分组下。全库仅一例「节点既当分组又当文章」
-    // （其 title 等于 path 末级），该情形由分组标题右侧的「读本篇」入口承载。
-    articles.forEachIndexed { i, a ->
-        val segs = segments(a.path)
-        if (segs.isEmpty()) {
+
+    // 第二遍：文章挂到 path 末级分组下。
+    for (i in articles.indices) {
+        val a = articles[i]
+        val key = leafGroupKeys[i]
+        if (key == null) {
             root.childOrder.add(i to a)
-            return@forEachIndexed
+            continue
         }
-        var key = ""
-        for (s in segs) key = if (key.isEmpty()) s else "$key/$s"
         val parent = groups.getValue(key)
-        val last = segs.last()
+        val last = splitPaths[i].last()
         if (a.title == last && parent.selfArticle == null) parent.selfArticle = a
         else parent.childOrder.add(i to a)
     }
-    return root.childOrder.sortedBy { it.first }.flatMap { (_, c) ->
+
+    return root.childOrder.sortedBy { it.first }.mapNotNull { (_, c) ->
         when (c) {
-            is Node -> listOf(c.frozen())
-            is Article -> listOf(TocLeaf(c))
-            else -> emptyList()
+            is Node -> c.frozen()
+            is Article -> TocLeaf(c)
+            else -> null
         }
     }
 }
 
 /** 默认展开根级分组，深层级按需展开（深层级动辄数百篇，全展开会淹没根部） */
 fun defaultExpanded(nodes: List<TocNode>): Set<String> =
-    nodes.filterIsInstance<TocGroup>().map { it.key }.toSet()
+    nodes.filterIsInstance<TocGroup>().mapTo(LinkedHashSet()) { it.key }
 
 /** 按展开状态把树拍平成列表，供 LazyColumn 直接消费 */
 fun flattenToc(nodes: List<TocNode>, expanded: Set<String>): List<TocNode> {
-    val out = mutableListOf<TocNode>()
+    val out = ArrayList<TocNode>(nodes.size * 2)
     fun walk(list: List<TocNode>) {
         for (n in list) {
             out.add(n)
@@ -138,14 +144,20 @@ fun flattenToc(nodes: List<TocNode>, expanded: Set<String>): List<TocNode> {
     return out
 }
 
-/** 全部层级分组 key（「全部展开」用；层级数无上限） */
-fun allGroupKeys(nodes: List<TocNode>): Set<String> =
-    nodes.filterIsInstance<TocGroup>().flatMapTo(mutableSetOf()) { g ->
-        sequence {
-            yield(g.key)
-            yieldAll(allGroupKeys(g.children))
-        }.asIterable()
+/** 全部层级分组 key（「全部展开」用；层级数无上限，直接递归填充避免多层 Sequence 分配） */
+fun allGroupKeys(nodes: List<TocNode>): Set<String> {
+    val out = LinkedHashSet<String>()
+    fun walk(list: List<TocNode>) {
+        for (n in list) {
+            if (n is TocGroup) {
+                out.add(n.key)
+                walk(n.children)
+            }
+        }
     }
+    walk(nodes)
+    return out
+}
 
 /**
  * 篇目展开状态的进程内记忆：同一部书在层级间来回（进正文再返回、切 Tab）时
