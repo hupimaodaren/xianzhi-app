@@ -3,6 +3,7 @@ package org.xadfz.xianzhi.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,25 +21,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,13 +45,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.withContext
 import org.xadfz.xianzhi.AppInfo
 import org.xadfz.xianzhi.data.AppContainer
 import org.xadfz.xianzhi.db.DbSchema
 import org.xadfz.xianzhi.model.Article
+import org.xadfz.xianzhi.model.Book
 import org.xadfz.xianzhi.model.Category
 import org.xadfz.xianzhi.model.TocExpansionMemory
 import org.xadfz.xianzhi.model.TocGroup
@@ -65,14 +71,21 @@ import org.xadfz.xianzhi.model.flattenToc
 import org.xadfz.xianzhi.ui.AppNavigator
 import org.xadfz.xianzhi.ui.CountBadge
 import org.xadfz.xianzhi.ui.LocalIcons
+import org.xadfz.xianzhi.ui.OutlinedBackButton
 import org.xadfz.xianzhi.ui.Route
 import org.xadfz.xianzhi.ui.SealBadge
-import org.xadfz.xianzhi.ui.SectionLabel
+import org.xadfz.xianzhi.ui.SubtleActionButton
 import org.xadfz.xianzhi.ui.comfortableSidePadding
+import org.xadfz.xianzhi.ui.formatCount
 import org.xadfz.xianzhi.util.ioDispatcher
 
 @Composable
-fun BooksTab(container: AppContainer, navigator: AppNavigator, modifier: Modifier = Modifier) {
+fun BooksTab(
+    container: AppContainer,
+    navigator: AppNavigator,
+    onQuickSearch: (String) -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
     when (val route = navigator.current) {
         is Route.ArticleList -> ArticleListScreen(
             container = container,
@@ -95,118 +108,135 @@ fun BooksTab(container: AppContainer, navigator: AppNavigator, modifier: Modifie
             container = container,
             listState = navigator.listState("cat"),
             onOpenCat = { cat -> navigator.push(Route.BookList(cat)) },
+            onQuickSearch = onQuickSearch,
             modifier = modifier,
         )
     }
 }
 
-/** 顶部栏标题：朱砂印章小方 + 衬线书名，形成品牌记忆点 */
-@Composable
-fun BrandTitle() {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier
-                .size(30.dp)
-                .padding(0.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Surface(
-                shape = RoundedCornerShape(7.dp),
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(30.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        "志",
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.width(10.dp))
-        Column {
-            Text(
-                AppInfo.APP_NAME,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                "地方志全文离线阅读",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CategoryScreen(
     container: AppContainer,
     listState: LazyListState,
     onOpenCat: (String) -> Unit,
+    onQuickSearch: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val categories by produceState<List<Category>?>(null) {
         value = withContext(ioDispatcher) { container.queries.categories() }
     }
-    Scaffold(
-        modifier = modifier,
-        topBar = {
-            TopAppBar(
-                title = { BrandTitle() },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
-            )
-        },
-    ) { padding ->
+    var selectedRegion by remember { mutableStateOf<String?>(null) }
+    var quickQuery by remember { mutableStateOf("") }
+
+    Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         if (categories == null) {
-            LoadingBox(Modifier.padding(padding))
-            return@Scaffold
+            LoadingBox()
+            return@Surface
         }
-        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
-            val side = comfortableSidePadding(maxContent = 860.dp)
-            val allCats = categories!!
-            val byName = remember(allCats) { allCats.associateBy { it.name } }
-            val grouped = remember(allCats) {
-                val known = DbSchema.CATEGORY_GROUPS.mapNotNull { (groupTitle, names) ->
-                    val items = names.mapNotNull { byName[it] }
-                    if (items.isEmpty()) null else groupTitle to items
-                }
-                val knownSet = DbSchema.CATEGORY_ORDER.toSet()
-                val extras = allCats.filter { it.name !in knownSet }
-                if (extras.isEmpty()) known else known + ("其他" to extras)
+        val allCats = categories!!
+        val grouped = remember(allCats) {
+            val byName = allCats.associateBy { it.name }
+            val known = DbSchema.CATEGORY_GROUPS.mapNotNull { (groupTitle, names) ->
+                val items = names.mapNotNull { byName[it] }
+                if (items.isEmpty()) null else groupTitle to items
             }
+            val knownSet = DbSchema.CATEGORY_ORDER.toHashSet()
+            val extras = allCats.filter { it.name !in knownSet }
+            if (extras.isEmpty()) known else known + ("其他" to extras)
+        }
+        val visibleGroups = remember(grouped, selectedRegion) {
+            if (selectedRegion == null) grouped else grouped.filter { it.first == selectedRegion }
+        }
+        val totalBooks = remember(allCats) { allCats.sumOf { it.books.size } }
+        val totalArticles = remember(allCats) { allCats.sumOf { it.articleCount } }
+
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val isCompact = maxWidth < 600.dp
+            val side = comfortableSidePadding(maxContent = 1040.dp, min = if (isCompact) 16.dp else 32.dp)
+            val cols = when {
+                maxWidth >= 900.dp -> 3
+                maxWidth >= 560.dp -> 2
+                else -> 1
+            }
+
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = side, end = side, top = 4.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(
+                    start = side,
+                    end = side,
+                    top = if (isCompact) 18.dp else 28.dp,
+                    bottom = 32.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                item(key = "hero") {
-                    CategoryHero(allCats)
+                // 顶部品牌与馆藏统计条（对齐 Stitch BooksHome Header）
+                item(key = "masthead") {
+                    BooksMasthead(
+                        catCount = allCats.size,
+                        bookCount = totalBooks,
+                        articleCount = totalArticles,
+                        isCompact = isCompact,
+                    )
                 }
-                grouped.forEach { (groupTitle, items) ->
+
+                // 快捷检索条
+                item(key = "quick-search") {
+                    QuickSearchBar(
+                        value = quickQuery,
+                        onValueChange = { quickQuery = it },
+                        articleCount = totalArticles,
+                        isCompact = isCompact,
+                        onSubmit = {
+                            val kw = quickQuery.trim()
+                            if (kw.isNotEmpty()) {
+                                onQuickSearch(kw)
+                                quickQuery = ""
+                            } else {
+                                onQuickSearch("")
+                            }
+                        },
+                    )
+                }
+
+                // 地域筛选胶囊栏
+                item(key = "region-tabs") {
+                    RegionFilterTabs(
+                        totalCats = allCats.size,
+                        groups = grouped,
+                        selectedRegion = selectedRegion,
+                        onSelect = { selectedRegion = it },
+                    )
+                }
+
+                // 分区标题 + 响应式多列卡片网格
+                visibleGroups.forEach { (groupTitle, items) ->
                     val groupBooks = items.sumOf { it.books.size }
-                    item(key = "group-$groupTitle") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            SectionLabel(groupTitle, Modifier.weight(1f))
-                            CountBadge("$groupBooks 部")
-                        }
-                    }
-                    itemsIndexed(items, key = { _, cat -> cat.name }) { index, cat ->
-                        CategoryCard(
-                            index = index,
-                            cat = cat,
-                            displayName = cat.name.substringAfter(" · ", cat.name),
-                            onClick = { onOpenCat(cat.name) },
+                    item(key = "header-$groupTitle") {
+                        RegionSectionHeader(
+                            title = groupTitle,
+                            subtitle = "${items.size} 类 · ${formatCount(groupBooks)} 部",
                         )
+                    }
+                    val rows = items.chunked(cols)
+                    itemsIndexed(rows, key = { rowIdx, _ -> "grid-$groupTitle-$rowIdx" }) { _, rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            rowItems.forEach { cat ->
+                                CategoryGridCard(
+                                    title = cat.name.substringAfter(" · ", cat.name),
+                                    bookCount = cat.books.size,
+                                    articleCount = cat.articleCount,
+                                    onClick = { onOpenCat(cat.name) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            repeat(cols - rowItems.size) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
                     }
                 }
             }
@@ -214,119 +244,307 @@ private fun CategoryScreen(
     }
 }
 
-/**
- * 书目页首屏题头：衬线大标题 + 一句说明 + 三格统计，
- * 把「有多少内容」这件事提到最前面，避免首屏只有一串同样的卡片。
- */
 @Composable
-private fun CategoryHero(categories: List<Category>) {
-    val books = remember(categories) { categories.sumOf { it.books.size } }
-    val articles = remember(categories) { categories.sumOf { it.articleCount } }
-    Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp)) {
-        Text(
-            "地方志总目",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "依书目分类分卷，逐层展开至篇目；全文离线可检索",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(14.dp))
+private fun BooksMasthead(
+    catCount: Int,
+    bookCount: Int,
+    articleCount: Int,
+    isCompact: Boolean,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        if (isCompact) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SealBadge(text = "志", size = 34.dp, solid = true)
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text(
+                        AppInfo.APP_NAME,
+                        style = MaterialTheme.typography.headlineMedium,
+                    )
+                    Text(
+                        "地方志全文离线阅读",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            CorpusStatsPill(catCount, bookCount, articleCount, Modifier.fillMaxWidth())
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        AppInfo.APP_NAME,
+                        style = MaterialTheme.typography.displaySmall,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        "地方志全文离线阅读",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 5.dp),
+                    )
+                }
+                CorpusStatsPill(catCount, bookCount, articleCount)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+@Composable
+private fun CorpusStatsPill(
+    catCount: Int,
+    bookCount: Int,
+    articleCount: Int,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
         Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            HeroStat("${categories.size}", "类目", Modifier.weight(1f))
-            HeroStat("$books", "部书", Modifier.weight(1f))
-            HeroStat("$articles", "篇目", Modifier.weight(1f))
+            StatUnit(formatCount(catCount), "类目", highlight = false)
+            StatDivider()
+            StatUnit(formatCount(bookCount), "部书", highlight = false)
+            StatDivider()
+            StatUnit(formatCount(articleCount), "篇目", highlight = true)
         }
     }
 }
 
 @Composable
-private fun HeroStat(value: String, label: String, modifier: Modifier = Modifier) {
+private fun StatUnit(value: String, label: String, highlight: Boolean) {
+    Row(verticalAlignment = Alignment.Bottom) {
+        Text(
+            value,
+            style = MaterialTheme.typography.titleSmall.copy(fontFamily = FontFamily.Monospace),
+            fontWeight = FontWeight.Bold,
+            color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun StatDivider() {
     Box(
-        modifier
-            .clip(MaterialTheme.shapes.small)
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(vertical = 10.dp),
-        contentAlignment = Alignment.Center,
+        Modifier
+            .padding(horizontal = 14.dp)
+            .size(width = 1.dp, height = 14.dp)
+            .background(MaterialTheme.colorScheme.outlineVariant),
+    )
+}
+
+@Composable
+private fun QuickSearchBar(
+    value: String,
+    onValueChange: (String) -> Unit,
+    articleCount: Int,
+    isCompact: Boolean,
+    onSubmit: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(percent = 50),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                value,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Filled.Search,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (value.isEmpty()) {
+                    Text(
+                        if (isCompact) "检索 ${formatCount(articleCount)} 篇志书文献"
+                        else "全库检索 ${formatCount(articleCount)} 篇志书文献（如：关中书院、大雁塔）",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Surface(
+                onClick = onSubmit,
+                shape = RoundedCornerShape(percent = 50),
                 color = MaterialTheme.colorScheme.primary,
+            ) {
+                Text(
+                    "检索",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RegionFilterTabs(
+    totalCats: Int,
+    groups: List<Pair<String, List<Category>>>,
+    selectedRegion: String?,
+    onSelect: (String?) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RegionPill(
+            label = "全部 ($totalCats)",
+            selected = selectedRegion == null,
+            onClick = { onSelect(null) },
+        )
+        groups.forEach { (title, items) ->
+            val books = items.sumOf { it.books.size }
+            RegionPill(
+                label = "$title (${books}部)",
+                selected = selectedRegion == title,
+                onClick = { onSelect(title) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun RegionPill(label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(percent = 50),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            1.dp,
+            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+            else MaterialTheme.colorScheme.outlineVariant,
+        ),
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun RegionSectionHeader(title: String, subtitle: String) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                label,
-                style = MaterialTheme.typography.labelMedium,
+                subtitle,
+                style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+@Composable
+private fun CategoryGridCard(
+    title: String,
+    bookCount: Int,
+    articleCount: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Text(
+                "${formatCount(bookCount)} 部 · ${formatCount(articleCount)} 篇",
+                style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
 }
 
-/**
- * 分类卡片：左侧印章式序号，中间分类名与统计（部/篇用淡底标签并列），
- * 右侧箭头在悬停/按压时向朱砂色过渡，形成「典籍书脊」的一列视觉节奏。
- */
-@Composable
-private fun CategoryCard(
-    index: Int,
-    cat: Category,
-    displayName: String = cat.name,
-    onClick: () -> Unit,
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SealBadge(
-                text = CN_NUMERALS.getOrElse(index) { "${index + 1}" },
-                size = 40.dp,
-            )
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    displayName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CountBadge("${cat.books.size} 部")
-                    Spacer(Modifier.width(6.dp))
-                    CountBadge("${cat.articleCount} 篇")
-                }
-            }
-            Spacer(Modifier.width(8.dp))
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.outline,
-            )
-        }
-    }
-}
-
-/** 分类序号用汉字，与志书目录的传统计数一致；超过十二类时退回阿拉伯数字 */
-private val CN_NUMERALS = listOf(
-    "一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二",
-)
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BookListScreen(
     container: AppContainer,
@@ -336,97 +554,93 @@ private fun BookListScreen(
     onOpenBook: (String, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val books by produceState<List<org.xadfz.xianzhi.model.Book>?>(null, cat) {
-        value = withContext(ioDispatcher) {
-            container.queries.booksOfCategory(cat)
-        }
+    val books by produceState<List<Book>?>(null, cat) {
+        value = withContext(ioDispatcher) { container.queries.booksOfCategory(cat) }
     }
-    Scaffold(
-        modifier = modifier,
-        topBar = {
-            TopAppBar(
-                title = { Text(cat, maxLines = 1) },
-                navigationIcon = { BackButton(onBack) },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
-            )
-        },
-    ) { padding ->
+    Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         if (books == null) {
-            LoadingBox(Modifier.padding(padding))
-            return@Scaffold
+            LoadingBox()
+            return@Surface
         }
-        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
-            val side = comfortableSidePadding(maxContent = 860.dp)
-            val total = remember(books) { books!!.sumOf { it.n } }
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = side, end = side, top = 4.dp, bottom = 24.dp),
-            ) {
-                item(key = "cat-summary") {
-                    // 区段摘要：分类名之外先给出「合多少部、多少篇」的总量，
-                    // 方便读者在进入目录前对自己要翻的书有个体量概念
-                    Row(
-                        Modifier.fillMaxWidth().padding(bottom = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        SectionLabel("共 ${books!!.size} 部")
-                        Spacer(Modifier.weight(1f))
-                        CountBadge("${total} 篇")
+        val list = books!!
+        val totalArticles = remember(list) { list.sumOf { it.n } }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val side = comfortableSidePadding(maxContent = 920.dp, min = if (maxWidth < 600.dp) 16.dp else 32.dp)
+            Column(Modifier.fillMaxSize()) {
+                ContextHeaderBar(
+                    title = cat,
+                    badge = "${list.size} 部 · ${formatCount(totalArticles)} 篇",
+                    sidePadding = side,
+                    onBack = onBack,
+                )
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = side, end = side, top = 16.dp, bottom = 32.dp),
+                ) {
+                    item(key = "book-panel-top") {
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        ) {
+                            Column(Modifier.fillMaxWidth()) {
+                                list.forEachIndexed { i, book ->
+                                    BookRow(
+                                        index = i,
+                                        title = book.title,
+                                        count = book.n,
+                                        onClick = { onOpenBook(book.id, book.title) },
+                                    )
+                                    if (i < list.lastIndex) {
+                                        HorizontalDivider(
+                                            color = MaterialTheme.colorScheme.outlineVariant,
+                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
-                }
-                itemsIndexed(books!!, key = { _, b -> b.id }) { i, book ->
-                    BookRow(
-                        index = i,
-                        title = book.title,
-                        count = book.n,
-                        onClick = { onOpenBook(book.id, book.title) },
-                    )
                 }
             }
         }
     }
 }
 
-/** 书目行：等宽序号 + 书名 + 篇数标签 + 箭头，行间以细线分隔，保持列表的轻量感 */
 @Composable
 private fun BookRow(index: Int, title: String, count: Int, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 13.dp),
+            .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             (index + 1).toString().padStart(2, '0'),
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
             color = MaterialTheme.colorScheme.outline,
         )
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(16.dp))
         Text(
             title,
             style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
-        CountBadge("$count 篇")
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(10.dp))
+        CountBadge("${formatCount(count)} 篇")
+        Spacer(Modifier.width(6.dp))
         Icon(
             Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.outline,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(18.dp),
         )
     }
-    HorizontalDivider(
-        color = MaterialTheme.colorScheme.outlineVariant,
-        modifier = Modifier.padding(horizontal = 14.dp),
-    )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ArticleListScreen(
     container: AppContainer,
@@ -440,7 +654,6 @@ private fun ArticleListScreen(
     val articles by produceState<List<Article>?>(null, bookId) {
         value = withContext(ioDispatcher) { container.queries.articlesOfBook(bookId) }
     }
-    // 目录与展开状态需同时供顶栏「全展开/全收起」与内容列表使用，提升到 Scaffold 之外
     val toc = remember(articles) { articles?.let { buildToc(it) } }
     val allKeys = remember(toc) { toc?.let { allGroupKeys(it) } ?: emptySet() }
     var expanded by remember(bookId, toc) {
@@ -450,147 +663,185 @@ private fun ArticleListScreen(
         expanded = keys
         TocExpansionMemory.save(bookId, keys)
     }
-    Scaffold(
-        modifier = modifier,
-        topBar = {
-            TopAppBar(
-                title = { Text(bookTitle, maxLines = 1) },
-                navigationIcon = { BackButton(onBack) },
-                actions = {
-                    // 多级目录：任意层级一键全部展开 / 全部收起
-                    TextButton(
-                        onClick = { updateExpanded(allKeys) },
-                        enabled = expanded.size < allKeys.size,
-                    ) { Text("全展开") }
-                    TextButton(
-                        onClick = { updateExpanded(emptySet()) },
-                        enabled = expanded.isNotEmpty(),
-                    ) { Text("全收起") }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
-            )
-        },
-    ) { padding ->
-        // Scaffold 用 SubcomposeLayout，内容 lambda 在子组合中晚于外层组合执行：
-        // 期间若数据刚到，闭包里捕获的 toc 仍是上一帧的 null，这里以实时的 articles 兜底
+
+    Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val readyToc = toc
         if (articles == null || readyToc == null) {
-            LoadingBox(Modifier.padding(padding))
-            return@Scaffold
+            LoadingBox()
+            return@Surface
         }
         val flat = remember(readyToc, expanded) { flattenToc(readyToc, expanded) }
-        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
-            val side = comfortableSidePadding(maxContent = 860.dp)
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = side, end = side, bottom = 12.dp),
-            ) {
-                // 目录摘要：与书目页同名目统计样式，进入目录即可看到规模
-                item(key = "toc-summary") {
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        SectionLabel("全书目录")
-                        Spacer(Modifier.weight(1f))
-                        CountBadge("${articles?.size ?: 0} 篇")
-                    }
-                }
-                items(flat, key = { it.key }) { node ->
-                    when (node) {
-                        is TocLeaf -> {
-                            val a = node.article
-                            // 层级缩进 + 左侧细导引线：多级目录能一眼看出归属，浅色线不抢正文
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onOpenArticle(a.id) }
-                                    .padding(start = (14 + (node.level - 1) * 16).dp, top = 12.dp, bottom = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+        val hairline = MaterialTheme.colorScheme.outlineVariant
+
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val isCompact = maxWidth < 600.dp
+            val side = comfortableSidePadding(maxContent = 920.dp, min = if (isCompact) 16.dp else 32.dp)
+            Column(Modifier.fillMaxSize()) {
+                ContextHeaderBar(
+                    title = bookTitle.ifBlank { "全书目录" },
+                    badge = "${formatCount(articles!!.size)} 篇",
+                    sidePadding = side,
+                    onBack = onBack,
+                    actions = {
+                        if (allKeys.isNotEmpty()) {
+                            SubtleActionButton(
+                                onClick = { updateExpanded(allKeys) },
+                                enabled = expanded.size < allKeys.size,
                             ) {
-                                if (node.level > 1) {
-                                    Box(
-                                        Modifier
-                                            .size(width = 2.dp, height = 14.dp)
-                                            .background(MaterialTheme.colorScheme.outlineVariant),
-                                    )
-                                    Spacer(Modifier.width(10.dp))
-                                }
-                                Column(Modifier.weight(1f)) {
-                                    Text(a.title, style = MaterialTheme.typography.bodyLarge)
-                                    if (a.date.isNotBlank()) {
-                                        Text(
-                                            a.date,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.outline,
-                                            modifier = Modifier.padding(top = 2.dp),
-                                        )
-                                    }
-                                }
-                            }
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                                modifier = Modifier.padding(start = (14 + (node.level - 1) * 16).dp, end = 14.dp),
-                            )
-                        }
-                        is TocGroup -> {
-                            val open = node.key in expanded
-                            // 分组行以淡底色与正文行区分，层级越深底色越淡，
-                            // 折叠箭头用矢量图标代替字符，缩放与对齐在两端一致
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .background(
-                                        if (open) MaterialTheme.colorScheme.surfaceContainer
-                                        else MaterialTheme.colorScheme.surface,
-                                    )
-                                    .clickable {
-                                        updateExpanded(
-                                            if (open) expanded - node.key else expanded + node.key,
-                                        )
-                                    }
-                                    .padding(start = (10 + (node.level - 1) * 16).dp, end = 12.dp,
-                                        top = 9.dp, bottom = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    if (open) LocalIcons.ExpandLess else LocalIcons.ExpandMore,
-                                    contentDescription = if (open) "收起" else "展开",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(8.dp))
                                 Text(
-                                    node.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.weight(1f),
+                                    if (isCompact) "展开" else "全部展开",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (expanded.size < allKeys.size) MaterialTheme.colorScheme.onSurface
+                                    else MaterialTheme.colorScheme.outline,
                                 )
-                                if (node.articleId != null) {
-                                    // 该层级本身也是一篇文章：标题行负责展开，箭头负责读正文
-                                    IconButton(
-                                        onClick = { onOpenArticle(node.articleId) },
-                                        modifier = Modifier.size(30.dp),
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            SubtleActionButton(
+                                onClick = { updateExpanded(emptySet()) },
+                                enabled = expanded.isNotEmpty(),
+                            ) {
+                                Text(
+                                    if (isCompact) "收起" else "全部收起",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (expanded.isNotEmpty()) MaterialTheme.colorScheme.onSurface
+                                    else MaterialTheme.colorScheme.outline,
+                                )
+                            }
+                        }
+                    },
+                )
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = side, end = side, top = 16.dp, bottom = 32.dp),
+                ) {
+                    itemsIndexed(flat, key = { _, it -> it.key }) { idx, node ->
+                        val isFirst = idx == 0
+                        val isLast = idx == flat.lastIndex
+                        val borderMod = Modifier
+                            .fillMaxWidth()
+                            .drawBehind {
+                                if (isFirst) {
+                                    drawRect(hairline, Offset(0f, 0f), Size(size.width, 1f))
+                                }
+                                drawRect(hairline, Offset(0f, 0f), Size(1f, size.height))
+                                drawRect(hairline, Offset(size.width - 1f, 0f), Size(1f, size.height))
+                                drawRect(hairline, Offset(0f, size.height - 1f), Size(size.width, 1f))
+                            }
+                        when (node) {
+                            is TocGroup -> {
+                                val open = node.key in expanded
+                                val indent = ((node.level - 1) * 18).dp
+                                Surface(
+                                    modifier = borderMod,
+                                    color = if (open) MaterialTheme.colorScheme.surfaceContainerLow
+                                    else MaterialTheme.colorScheme.surface,
+                                ) {
+                                    Row(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                updateExpanded(
+                                                    if (open) expanded - node.key else expanded + node.key,
+                                                )
+                                            }
+                                            .padding(
+                                                start = 14.dp + indent,
+                                                end = 16.dp,
+                                                top = 12.dp,
+                                                bottom = 12.dp,
+                                            ),
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Icon(
-                                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                            contentDescription = "读本篇",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            if (open) LocalIcons.ExpandMore else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                            contentDescription = if (open) "收起" else "展开",
+                                            tint = if (open) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(19.dp),
                                         )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            node.title,
+                                            style = if (node.level == 1) MaterialTheme.typography.titleMedium
+                                            else MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        if (node.articleId != null) {
+                                            IconButton(
+                                                onClick = { onOpenArticle(node.articleId) },
+                                                modifier = Modifier.size(30.dp),
+                                            ) {
+                                                Icon(
+                                                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                    contentDescription = "读本篇",
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                        } else {
+                                            Text(
+                                                "${formatCount(node.leafCount)} 篇",
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontFamily = FontFamily.Monospace,
+                                                ),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
                                     }
-                                } else {
-                                    CountBadge("${node.leafCount}")
-                                    Spacer(Modifier.width(4.dp))
                                 }
                             }
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                                modifier = Modifier.padding(horizontal = 14.dp),
-                            )
+                            is TocLeaf -> {
+                                val a = node.article
+                                val indent = ((node.level - 1) * 18).dp
+                                Surface(
+                                    modifier = borderMod,
+                                    color = MaterialTheme.colorScheme.surface,
+                                ) {
+                                    Row(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onOpenArticle(a.id) }
+                                            .padding(
+                                                start = 18.dp + indent,
+                                                end = 16.dp,
+                                                top = 12.dp,
+                                                bottom = 12.dp,
+                                            ),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        if (node.level > 1) {
+                                            Box(
+                                                Modifier
+                                                    .size(width = 1.5.dp, height = 16.dp)
+                                                    .background(MaterialTheme.colorScheme.outlineVariant),
+                                            )
+                                            Spacer(Modifier.width(12.dp))
+                                        }
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                a.title,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                            )
+                                            if (a.date.isNotBlank()) {
+                                                Text(
+                                                    a.date,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.outline,
+                                                    modifier = Modifier.padding(top = 2.dp),
+                                                )
+                                            }
+                                        }
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.outlineVariant,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -599,10 +850,58 @@ private fun ArticleListScreen(
     }
 }
 
+/** 二级页通用上下文顶栏（对齐 Stitch BookToc / BookList Header） */
 @Composable
-fun BackButton(onBack: () -> Unit) {
-    IconButton(onClick = onBack) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回上一级")
+fun ContextHeaderBar(
+    title: String,
+    badge: String? = null,
+    sidePadding: Dp,
+    onBack: () -> Unit,
+    actions: @Composable () -> Unit = {},
+) {
+    val hairline = MaterialTheme.colorScheme.outlineVariant
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                drawRect(
+                    color = hairline,
+                    topLeft = Offset(0f, size.height - 1f),
+                    size = Size(size.width, 1f),
+                )
+            },
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = sidePadding, end = sidePadding, top = 16.dp, bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedBackButton(onBack)
+            Spacer(Modifier.width(12.dp))
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (badge != null) {
+                    Spacer(Modifier.width(10.dp))
+                    CountBadge(badge, accent = true)
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                actions()
+            }
+        }
     }
 }
 

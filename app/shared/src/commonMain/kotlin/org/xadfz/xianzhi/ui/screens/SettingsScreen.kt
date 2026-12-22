@@ -2,10 +2,14 @@ package org.xadfz.xianzhi.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -13,46 +17,50 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextIndent
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.withContext
 import org.xadfz.xianzhi.AppInfo
 import org.xadfz.xianzhi.data.AppContainer
+import org.xadfz.xianzhi.history.HistoryEntry
 import org.xadfz.xianzhi.ui.AppNavigator
+import org.xadfz.xianzhi.ui.LocalIcons
 import org.xadfz.xianzhi.ui.LocalSettings
 import org.xadfz.xianzhi.ui.Route
-import org.xadfz.xianzhi.ui.ThemeMode
-import org.xadfz.xianzhi.ui.SectionLabel
 import org.xadfz.xianzhi.ui.SealBadge
+import org.xadfz.xianzhi.ui.SettingsState
+import org.xadfz.xianzhi.ui.ThemeMode
 import org.xadfz.xianzhi.ui.comfortableSidePadding
+import org.xadfz.xianzhi.ui.formatCount
 import org.xadfz.xianzhi.util.ioDispatcher
 import org.xadfz.xianzhi.util.openUrl
 import org.xadfz.xianzhi.util.platformName
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * 设置页（对齐 Stitch SettingsAndFavorites）：
+ * - 实时排版预览 + 干净的档位/步进控制（取代高噪点多圆点滑杆）
+ * - 三段式主题切换（跟随系统 / 浅色 / 深色）+ 检索阈值档位卡片（宽屏双列并排）
+ * - 最近阅读 & 已收藏快捷入口组
+ * - 关于西安志
+ */
 @Composable
 fun SettingsScreen(
     container: AppContainer,
@@ -66,233 +74,503 @@ fun SettingsScreen(
             container.queries.totalBooks() to container.queries.totalArticles()
         }
     }
-
-    // 最近阅读记录数（随历史库写入自动刷新）
-    val historyCount by produceState(0, container.history.version) {
-        value = withContext(ioDispatcher) { container.history.count() }
+    val historyInfo by produceState<Pair<Int, HistoryEntry?>>(0 to null, container.history.version) {
+        value = withContext(ioDispatcher) {
+            val list = container.history.list()
+            list.size to list.firstOrNull()
+        }
+    }
+    val favCount by produceState(0, container.favorites.version) {
+        value = withContext(ioDispatcher) { container.favorites.listFavorites(null).size }
     }
 
-    Scaffold(
-        modifier = modifier,
-        topBar = {
-            TopAppBar(
-                title = { Text("设置") },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
-            )
-        },
-    ) { padding ->
-        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
-            val side = comfortableSidePadding(maxContent = 760.dp)
+    Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val isCompact = maxWidth < 680.dp
+            val side = comfortableSidePadding(maxContent = 840.dp, min = if (isCompact) 16.dp else 32.dp)
+
             Column(
                 Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = side, end = side, top = 4.dp, bottom = 24.dp),
+                    .padding(
+                        start = side,
+                        end = side,
+                        top = if (isCompact) 18.dp else 28.dp,
+                        bottom = 36.dp,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-            SectionLabel("阅读与检索偏好")
-            Spacer(Modifier.height(10.dp))
-            // 字号（14–28sp，默认 16）
-            SettingCard("正文字号") {
-                Text("${settings.fontSize} sp", style = MaterialTheme.typography.bodyMedium)
-                Slider(
-                    value = settings.fontSize.toFloat(),
-                    onValueChange = { settings.fontSize = it.toInt() },
-                    valueRange = 14f..28f,
-                    steps = 13,
-                )
-                Text(
-                    AppInfo.APP_NAME,
-                    fontSize = settings.fontSize.sp,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            // 行距
-            SettingCard("行距") {
-                Text("${(settings.lineSpacing * 10).toInt() / 10f} 倍行距", style = MaterialTheme.typography.bodyMedium)
-                Slider(
-                    value = settings.lineSpacing,
-                    onValueChange = { settings.lineSpacing = it },
-                    valueRange = 1.2f..2.0f,
-                )
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            // 主题
-            SettingCard("主题") {
-                Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = settings.themeMode == ThemeMode.SYSTEM,
-                        onClick = { settings.themeMode = ThemeMode.SYSTEM },
-                        label = { Text("跟随系统") },
-                        shape = RoundedCornerShape(percent = 50),
+                // 页眉
+                Column(Modifier.fillMaxWidth()) {
+                    Text(
+                        "设置",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
-                    FilterChip(
-                        selected = settings.themeMode == ThemeMode.LIGHT,
-                        onClick = { settings.themeMode = ThemeMode.LIGHT },
-                        label = { Text("浅色") },
-                        shape = RoundedCornerShape(percent = 50),
-                    )
-                    FilterChip(
-                        selected = settings.themeMode == ThemeMode.DARK,
-                        onClick = { settings.themeMode = ThemeMode.DARK },
-                        label = { Text("深色") },
-                        shape = RoundedCornerShape(percent = 50),
-                    )
+                    Spacer(Modifier.height(14.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
-            }
 
-            Spacer(Modifier.height(12.dp))
+                // 1. 阅读排版（实时预览 + 档位控制）
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "阅读排版",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TypographySettingsCard(settings, isCompact)
+                }
 
-            // 检索阈值：超过软阈值时询问、达到硬阈值时自动终止；修改即时生效并持久化
-            SettingCard("检索阈值") {
-                Text(
-                    "结果提醒：${settings.searchSoftLimit} 条",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Text(
-                    "命中数超过该值时暂停并询问是否继续",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Slider(
-                    value = settings.searchSoftLimit.toFloat(),
-                    onValueChange = { settings.searchSoftLimit = (it / 100).toInt() * 100 },
-                    valueRange = 100f..5000f,
-                    steps = 48,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "结果上限：${settings.searchHardLimit} 条",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Text(
-                    "达到该值时自动停止检索，仅展示已检索到的结果",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Slider(
-                    value = settings.searchHardLimit.toFloat(),
-                    onValueChange = { settings.searchHardLimit = (it / 500).toInt() * 500 },
-                    valueRange = 500f..20000f,
-                    steps = 38,
-                )
-                Text(
-                    "修改即时生效并自动保存",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+                // 2. 外观主题 & 检索阈值（宽屏双列，窄屏单列）
+                if (isCompact) {
+                    ThemeSettingsCard(settings, Modifier.fillMaxWidth())
+                    SearchThresholdCard(settings, Modifier.fillMaxWidth())
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        ThemeSettingsCard(settings, Modifier.weight(1f).fillMaxHeight())
+                        SearchThresholdCard(settings, Modifier.weight(1f).fillMaxHeight())
+                    }
+                }
 
-            Spacer(Modifier.height(12.dp))
-
-            // 最近阅读入口：进入按时间倒序的阅读历史列表
-            SettingCard("最近阅读") {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { navigator.push(Route.History) }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                // 3. 最近阅读与收藏入口组
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            if (historyCount > 0) "共 $historyCount 条记录" else "暂无阅读记录",
-                            style = MaterialTheme.typography.bodyMedium,
+                    Column(Modifier.fillMaxWidth()) {
+                        ShortcutRow(
+                            icon = LocalIcons.History,
+                            title = "最近阅读",
+                            subtitle = historyInfo.second?.let {
+                                "共 ${formatCount(historyInfo.first)} 条 · ${it.bookTitle} — ${it.title}"
+                            } ?: "暂无阅读记录（保留最近 200 篇，点击可续读）",
+                            onClick = { navigator.push(Route.History) },
                         )
-                        Text(
-                            "保留最近 200 篇，点击条目可从上次位置继续阅读",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 2.dp),
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                            modifier = Modifier.padding(horizontal = 18.dp),
                         )
-                    }
-                    Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.outline,
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            // 关于
-            SettingCard("关于") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SealBadge(text = "志", size = 38.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            AppInfo.APP_NAME,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            "版本 ${AppInfo.APP_VERSION} · $platformName" +
-                                (stats?.let { " · ${it.first} 部书 / ${it.second} 篇" } ?: ""),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.outline,
-                            modifier = Modifier.padding(top = 3.dp),
+                        ShortcutRow(
+                            icon = LocalIcons.Bookmark,
+                            title = "已收藏篇目",
+                            subtitle = if (favCount > 0) "共 ${formatCount(favCount)} 篇典籍文献，支持合集分组管理"
+                            else "暂无收藏，阅读时点击右上角书签即可收藏",
+                            onClick = { navigator.goTab(2) },
                         )
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                Text("数据来源：西安市地方志办公室官网（xadfz.xa.gov.cn）「志鉴浏览」")
-                Spacer(Modifier.height(10.dp))
-                // GitHub：软件官方发布渠道与用户反馈接收渠道
-                Text(
-                    "项目主页（GitHub）",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    AppInfo.GITHUB_URL,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { openUrl(AppInfo.GITHUB_URL) }
-                        .padding(vertical = 4.dp),
-                )
-                Text(
-                    "该地址为本软件的官方发布渠道与用户反馈接收渠道：" +
-                        "各平台正式版本安装包均在此发布，使用中发现的问题与功能建议也可在此提交。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    "版权声明：正文及配图著作权归西安市地方志办公室及各编纂单位所有，" +
-                        "仅供个人学习研究使用，转载请注明出处。软件代码以 MIT 协议开源。",
-                    style = MaterialTheme.typography.bodySmall,
-                )
+
+                // 4. 关于西安志
+                AboutCard(stats)
             }
-        }
         }
     }
 }
 
 @Composable
-private fun SettingCard(title: String, content: @Composable () -> Unit) {
-    Card(
+private fun TypographySettingsCard(settings: SettingsState, isCompact: Boolean) {
+    val lineSpacingDisplay = ((settings.lineSpacing * 10 + 0.5f).toInt() / 10f)
+    Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Column(Modifier.padding(18.dp)) {
-            // 卡片标题统一用朱砂竖条 + 小标题：与书目、收藏页的分区标签同构
-            SectionLabel(title)
-            Spacer(Modifier.height(12.dp))
-            content()
+        Column(
+            Modifier.fillMaxWidth().padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            // 实时预览框
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.background,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "排版实时预览",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            "${settings.fontSize}sp · ${lineSpacingDisplay}x",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "长安自古帝王州，周秦汉唐十余朝建都于此。凡修地方之志，贵在考镜源流、详核建制，以备一方文献之征。",
+                        style = TextStyle(
+                            fontSize = settings.fontSize.sp,
+                            lineHeight = (settings.fontSize * settings.lineSpacing).sp,
+                            fontFamily = FontFamily.SansSerif,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textIndent = TextIndent(firstLine = (settings.fontSize * 2).sp),
+                        ),
+                    )
+                }
+            }
+
+            // 字号控制：常用档位 + A− / A+ 全范围精调（14..28sp）
+            if (isCompact) {
+                FontSizeControls(settings)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                LineSpacingControls(settings)
+            } else {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1.2f)) { FontSizeControls(settings) }
+                    Box(Modifier.weight(1f)) { LineSpacingControls(settings) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FontSizeControls(settings: SettingsState) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "正文字号",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            StepPill("−", selected = false, enabled = settings.fontSize > 14) {
+                settings.fontSize -= 1
+            }
+            listOf(14, 16, 18, 20).forEach { sz ->
+                StepPill("$sz", selected = settings.fontSize == sz) {
+                    settings.fontSize = sz
+                }
+            }
+            StepPill("+", selected = false, enabled = settings.fontSize < 28) {
+                settings.fontSize += 1
+            }
+        }
+    }
+}
+
+@Composable
+private fun LineSpacingControls(settings: SettingsState) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "段落行距",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(1.3f, 1.5f, 1.7f, 1.9f).forEach { lh ->
+                val selected = kotlin.math.abs(settings.lineSpacing - lh) < 0.08f
+                StepPill("${lh}x", selected = selected) {
+                    settings.lineSpacing = lh
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeSettingsCard(settings: SettingsState, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    "外观主题",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    "切换宣纸浅色与夜读深色模式",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            // 三段式分段控件
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    listOf(
+                        ThemeMode.SYSTEM to "跟随系统",
+                        ThemeMode.LIGHT to "浅色",
+                        ThemeMode.DARK to "深色",
+                    ).forEach { (mode, label) ->
+                        val active = settings.themeMode == mode
+                        Surface(
+                            onClick = { settings.themeMode = mode },
+                            modifier = Modifier.weight(1f),
+                            shape = MaterialTheme.shapes.extraSmall,
+                            color = if (active) MaterialTheme.colorScheme.surface
+                            else androidx.compose.ui.graphics.Color.Transparent,
+                            border = if (active) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            else null,
+                        ) {
+                            Box(
+                                Modifier.padding(vertical = 7.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (active) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchThresholdCard(settings: SettingsState, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                "检索阈值控制",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "大结果提醒",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    listOf(200, 500, 1000).forEach { n ->
+                        StepPill("${n}条", selected = settings.searchSoftLimit == n) {
+                            settings.searchSoftLimit = n
+                        }
+                    }
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "单次返回上限",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    listOf(1000, 2000, 5000).forEach { n ->
+                        StepPill("${n}条", selected = settings.searchHardLimit == n) {
+                            settings.searchHardLimit = n
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepPill(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = MaterialTheme.shapes.small,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer
+        else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            1.dp,
+            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+            else MaterialTheme.colorScheme.outlineVariant,
+        ),
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = when {
+                !enabled -> MaterialTheme.colorScheme.outline
+                selected -> MaterialTheme.colorScheme.onPrimaryContainer
+                else -> MaterialTheme.colorScheme.onSurface
+            },
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+        )
+    }
+}
+
+@Composable
+private fun ShortcutRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.outline,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
+private fun AboutCard(stats: Pair<Int, Int>?) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SealBadge(text = "志", size = 40.dp, solid = true)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "关于${AppInfo.APP_NAME}",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        stats?.let {
+                            "离线收录 ${formatCount(it.first)} 部书 · ${formatCount(it.second)} 篇志书文献 · $platformName"
+                        } ?: platformName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                Text(
+                    "v${AppInfo.APP_VERSION}",
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Text(
+                "数据来源：西安市地方志办公室官网（xadfz.xa.gov.cn）「志鉴浏览」及陕西省地方志公开文献。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { openUrl(AppInfo.GITHUB_URL) }
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "项目主页与官方发布渠道（GitHub）",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        AppInfo.GITHUB_URL,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Text(
+                "版权声明：正文及配图著作权归西安市地方志办公室及各编纂单位所有，仅供个人学习研究使用，转载请注明出处。软件代码以 MIT 协议开源。",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.outline,
+            )
         }
     }
 }

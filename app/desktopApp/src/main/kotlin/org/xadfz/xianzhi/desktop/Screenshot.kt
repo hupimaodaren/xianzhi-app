@@ -102,20 +102,27 @@ fun main() {
     for (s in shots) {
         val started = System.currentTimeMillis()
         val file = File(outDir, s.name + ".png")
-        renderTo(container, s, width, height, file)
+        renderTo(container, s, firstBook?.title.orEmpty(), width, height, file)
         println("已写出 " + file.absolutePath + " （" + (System.currentTimeMillis() - started) + "ms）")
     }
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
-private fun renderTo(container: AppContainer, s: Shot, width: Int, height: Int, out: File) {
+private fun renderTo(
+    container: AppContainer,
+    s: Shot,
+    bookTitle: String,
+    width: Int,
+    height: Int,
+    out: File,
+) {
     val content: @Composable () -> Unit = {
         XianzhiApp(
             container = container,
             initialTab = s.tab,
             initialCat = s.cat,
             initialBookId = s.book,
-            initialBookTitle = "",
+            initialBookTitle = bookTitle,
             initialArticleId = s.article,
             initialQuery = s.query,
             initialHistory = s.history,
@@ -128,9 +135,10 @@ private fun renderTo(container: AppContainer, s: Shot, width: Int, height: Int, 
         content = content,
     )
     try {
-        // 数据查询走 IO 线程：多渲染若干帧，等异步结果回填后再取图
+        // 数据查询走 IO 线程：多渲染若干帧，检索页额外留足并发扫描时间
+        val frames = if (s.query.isNotBlank()) 40 else 20
         var last: org.jetbrains.skia.Image? = null
-        repeat(24) {
+        repeat(frames) {
             last = scene.render(System.nanoTime())
             Thread.sleep(60)
         }

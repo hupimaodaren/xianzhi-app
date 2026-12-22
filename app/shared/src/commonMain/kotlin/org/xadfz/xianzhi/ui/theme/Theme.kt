@@ -9,80 +9,113 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * 视觉基调：宣纸 · 墨 · 朱砂
- * - 浅色：暖宣底、墨色正文、朱砂印章红作为唯一强调色
- * - 深色：暖调近黑（需求 4.3：背景 #121212 系、正文 #C8C8C8 系），朱砂降饱和
- * - 标题使用衬线体（Android 为宋/楷系，桌面为系统衬线），正文用默认无衬线
+ * 视觉体系（源自 Stitch DESIGN.md）：宣纸 · 墨 · 朱砂
+ * - 浅色（宣纸）：暖白宣纸底 (#FBF8F1)、卡片纯宣 (#FFFDF9)、松烟墨正文 (#1E1B18)、克制朱砂 (#8F241D)
+ * - 深色（夜读）：暖调近墨底 (#171614)、浅墨卡片 (#24221E)、柔白正文 (#EAE4D9)、降饱和朱砂 (#E57A70)
+ * - 强调层级靠纸色阶与 1dp 细线建立，避免厚重阴影与噪点控件
  */
 
-// ---------- 浅色：宣纸 ----------
-private val Vermilion = Color(0xFF9C3B2A) // 朱砂
-private val Paper = Color(0xFFFAF6EC) // 宣纸底
-private val PaperHigh = Color(0xFFFFFDF7) // 卡片/表面
-private val Ink = Color(0xFF2A241D) // 墨
-private val InkSoft = Color(0xFF6F6556) // 淡墨
+@Immutable
+data class XianzhiExtendedColors(
+    val highlightBackground: Color,
+    val onHighlight: Color,
+    val railBackground: Color,
+)
 
+private val LightExtendedColors = XianzhiExtendedColors(
+    highlightBackground = Color(0xFFFCEFC7),
+    onHighlight = Color(0xFF2B1E08),
+    railBackground = Color(0xFFF6F1E6),
+)
+
+private val DarkExtendedColors = XianzhiExtendedColors(
+    highlightBackground = Color(0xFF4A3B14),
+    onHighlight = Color(0xFFF9E8B2),
+    railBackground = Color(0xFF1D1B18),
+)
+
+val LocalXianzhiColors = staticCompositionLocalOf { LightExtendedColors }
+
+// ---------- 浅色：宣纸 ----------
 private val LightColors = lightColorScheme(
-    primary = Vermilion,
-    onPrimary = Color(0xFFFFF7EE),
-    primaryContainer = Color(0xFFF4E1D2),
-    onPrimaryContainer = Color(0xFF5A2417),
-    secondary = Color(0xFF7C6A55),
+    primary = Color(0xFF8F241D),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFF9E4E1),
+    onPrimaryContainer = Color(0xFF6B1610),
+    secondary = Color(0xFF665B4E),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFEFE7D7),
-    onSecondaryContainer = Color(0xFF43382A),
-    background = Paper,
-    onBackground = Ink,
-    surface = PaperHigh,
-    onSurface = Ink,
-    surfaceVariant = Color(0xFFF1EAD9),
-    onSurfaceVariant = InkSoft,
-    surfaceContainer = Color(0xFFF6F0E3),
-    surfaceContainerHigh = Color(0xFFF1E9D8),
-    outline = Color(0xFFD6CCB8),
-    outlineVariant = Color(0xFFE7DFCE),
+    secondaryContainer = Color(0xFFECE4D7),
+    onSecondaryContainer = Color(0xFF3D352C),
+    background = Color(0xFFFBF8F1),
+    onBackground = Color(0xFF1E1B18),
+    surface = Color(0xFFFFFDF9),
+    onSurface = Color(0xFF1E1B18),
+    surfaceVariant = Color(0xFFEFE8DA),
+    onSurfaceVariant = Color(0xFF5C554B),
+    surfaceContainerLowest = Color(0xFFFFFDF9),
+    surfaceContainerLow = Color(0xFFF6F1E6),
+    surfaceContainer = Color(0xFFEFE8DA),
+    surfaceContainerHigh = Color(0xFFE7DFCE),
+    surfaceContainerHighest = Color(0xFFDFD5C2),
+    outline = Color(0xFF8C8376),
+    outlineVariant = Color(0xFFDDD4C4),
     error = Color(0xFFB3261E),
+    onError = Color(0xFFFFFFFF),
 )
 
 // ---------- 深色：夜读 ----------
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFD98A76), // 降饱和朱砂
-    onPrimary = Color(0xFF401910),
-    primaryContainer = Color(0xFF4A2B23),
-    onPrimaryContainer = Color(0xFFF2D3C7),
-    secondary = Color(0xFFC7B89E),
-    onSecondary = Color(0xFF2E2719),
-    secondaryContainer = Color(0xFF3A3327),
-    onSecondaryContainer = Color(0xFFE5DAC2),
-    background = Color(0xFF131210),
-    onBackground = Color(0xFFC8C0B2),
-    surface = Color(0xFF1A1815),
-    onSurface = Color(0xFFC8C0B2),
-    surfaceVariant = Color(0xFF2A2620),
-    onSurfaceVariant = Color(0xFFA89E8D),
-    surfaceContainer = Color(0xFF211E1A),
-    surfaceContainerHigh = Color(0xFF2B2722),
-    outline = Color(0xFF4A443A),
-    outlineVariant = Color(0xFF35302A),
+    primary = Color(0xFFE57A70),
+    onPrimary = Color(0xFF3B0A07),
+    primaryContainer = Color(0xFF5C1813),
+    onPrimaryContainer = Color(0xFFFFDAD5),
+    secondary = Color(0xFFC9BEB0),
+    onSecondary = Color(0xFF332C24),
+    secondaryContainer = Color(0xFF403930),
+    onSecondaryContainer = Color(0xFFEAE4D9),
+    background = Color(0xFF171614),
+    onBackground = Color(0xFFEAE4D9),
+    surface = Color(0xFF24221E),
+    onSurface = Color(0xFFEAE4D9),
+    surfaceVariant = Color(0xFF2D2A25),
+    onSurfaceVariant = Color(0xFFA8A095),
+    surfaceContainerLowest = Color(0xFF12110F),
+    surfaceContainerLow = Color(0xFF1D1B18),
+    surfaceContainer = Color(0xFF24221E),
+    surfaceContainerHigh = Color(0xFF2D2A25),
+    surfaceContainerHighest = Color(0xFF37332D),
+    outline = Color(0xFF7A7267),
+    outlineVariant = Color(0xFF33302B),
     error = Color(0xFFF2B8B5),
+    onError = Color(0xFF601410),
 )
 
 private val Serif = FontFamily.Serif
 
 private val XianzhiTypography = Typography(
+    displaySmall = TextStyle(
+        fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 38.sp,
+    ),
+    headlineMedium = TextStyle(
+        fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 34.sp,
+    ),
     headlineSmall = TextStyle(
-        fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 32.sp,
+        fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 32.sp,
     ),
     titleLarge = TextStyle(
-        fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 28.sp,
+        fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 28.sp,
     ),
     titleMedium = TextStyle(
         fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 24.sp,
@@ -90,19 +123,20 @@ private val XianzhiTypography = Typography(
     titleSmall = TextStyle(
         fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp,
     ),
-    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 26.sp),
+    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 28.sp),
     bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 22.sp),
-    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 18.sp),
-    labelLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp),
+    bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 20.sp),
+    labelLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp),
     labelMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
+    labelSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
 )
 
 private val XianzhiShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(24.dp),
 )
 
 @Composable
@@ -115,28 +149,31 @@ fun XianzhiTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    MaterialTheme(
-        colorScheme = if (dark) DarkColors else LightColors,
-        typography = XianzhiTypography,
-        shapes = XianzhiShapes,
-        content = content,
-    )
+    CompositionLocalProvider(
+        LocalXianzhiColors provides if (dark) DarkExtendedColors else LightExtendedColors,
+    ) {
+        MaterialTheme(
+            colorScheme = if (dark) DarkColors else LightColors,
+            typography = XianzhiTypography,
+            shapes = XianzhiShapes,
+            content = content,
+        )
+    }
 }
 
 /**
  * 宽屏阅读舒适边距：正文/列表内容最大宽度 [maxContent]，
  * 超出后左右自动留白并居中（桌面大窗、平板横屏适配）。
- * 需在 BoxWithConstraints 作用域内调用（双端通用）。
  */
 fun BoxWithConstraintsScope.comfortableSidePadding(
-    maxContent: androidx.compose.ui.unit.Dp = 800.dp,
-    min: androidx.compose.ui.unit.Dp = 16.dp,
-): androidx.compose.ui.unit.Dp =
+    maxContent: Dp = 960.dp,
+    min: Dp = 16.dp,
+): Dp =
     if (maxWidth > maxContent + min * 2) {
         ((maxWidth - maxContent) / 2).coerceAtLeast(min)
     } else {
         min
     }
 
-/** 宽屏判定阈值：达到后用 NavigationRail 替代底部栏 */
+/** 宽屏判定阈值：达到后用固定左侧导航栏替代底部栏 */
 val RailBreakpoint = 860.dp

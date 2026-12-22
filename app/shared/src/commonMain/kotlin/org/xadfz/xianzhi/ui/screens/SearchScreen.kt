@@ -2,7 +2,6 @@ package org.xadfz.xianzhi.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,26 +20,23 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -53,16 +49,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.xadfz.xianzhi.data.AppContainer
@@ -71,23 +64,24 @@ import org.xadfz.xianzhi.model.SearchHit
 import org.xadfz.xianzhi.search.SearchGrouping
 import org.xadfz.xianzhi.search.SearchSnippet
 import org.xadfz.xianzhi.ui.AppNavigator
-import org.xadfz.xianzhi.ui.CountBadge
+import org.xadfz.xianzhi.ui.EmptyState
 import org.xadfz.xianzhi.ui.LocalIcons
 import org.xadfz.xianzhi.ui.LocalSettings
+import org.xadfz.xianzhi.ui.LocalXianzhiColors
+import org.xadfz.xianzhi.ui.SubtleActionButton
+import org.xadfz.xianzhi.ui.buildHighlightedText
 import org.xadfz.xianzhi.ui.comfortableSidePadding
+import org.xadfz.xianzhi.ui.formatCount
 import org.xadfz.xianzhi.util.ioDispatcher
 
-// 藤黄纸色高亮，替代纯黄以贴合宣纸底、减轻长列表的眩光
-private val HIGHLIGHT_COLOR = Color(0xFFF2D9A0)
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SearchScreen(
     container: AppContainer,
     navigator: AppNavigator,
     modifier: Modifier = Modifier,
-    // 仅桌面端调试深链使用：启动即执行一次检索
     initialQuery: String = "",
+    onQueryConsumed: () -> Unit = {},
 ) {
     val session = container.searchSession
     val settings = LocalSettings.current!!
@@ -95,26 +89,27 @@ fun SearchScreen(
     var historyVersion by remember { mutableIntStateOf(0) }
     val history = remember(historyVersion) { container.searchHistory.list() }
     val scope = rememberCoroutineScope()
-    // 软阈值暂停确认（>0 时弹窗）：记录触发时的关键词与总命中数
+    var activeJob by remember { mutableStateOf<Job?>(null) }
+
     var pendingKw by remember { mutableStateOf("") }
     var pendingTotal by remember { mutableIntStateOf(0) }
-    // 续查进度：progressTarget>0 时展示「已检索 N / M 篇」进度
     var progressHits by remember { mutableIntStateOf(0) }
     var progressTarget by remember { mutableIntStateOf(0) }
-    // 达到硬阈值被强制终止的提示弹窗
     var forceStopped by remember { mutableStateOf(false) }
-    // 滚动位置从 session 恢复，保证从阅读页返回时仍在原结果位置
+
     val listState = rememberLazyListState(session.scrollIndex, session.scrollOffset)
     val totalArticles by produceState<Int?>(null) {
         value = withContext(ioDispatcher) { container.queries.totalArticles() }
     }
 
-    /** 检索完成：写入会话并复位分页/滚动；cap>0 表示结果被截断到该上限 */
     fun finishSearch(hits: List<SearchHit>, total: Int, kw: String, cap: Int) {
         session.totalHits = total
         session.results = hits
         session.activeKeyword = kw
         session.resetForNewSearch()
+        // 默认展开首个分类，立即可见命中片段；其余分类折叠保持整洁
+        val firstCat = SearchGrouping.groupByCategory(hits).firstOrNull()?.category
+        if (firstCat != null) session.expandedCats = setOf(firstCat)
         session.cappedAt = cap
         searching = false
     }
@@ -122,20 +117,18 @@ fun SearchScreen(
     fun doSearch(kwRaw: String) {
         val kw = kwRaw.trim()
         if (kw.isBlank()) return
+        activeJob?.cancel()
         session.query = kw
         session.searched = true
-        // 写入内存并排队落盘（桌面端由 DesktopSettings 异步合并写入，不阻塞此处）
         container.searchHistory.add(kw)
         historyVersion++
         val soft = settings.searchSoftLimit
-        scope.launch {
+        activeJob = scope.launch {
             searching = true
             progressTarget = 0
             progressHits = 0
-            // 先取总命中数（一次全表扫描），据此判断是否需要阈值确认
             val total = withContext(ioDispatcher) { container.queries.countHits(kw) }
             if (total > soft) {
-                // 超过软阈值：暂停，交由用户决定是否继续
                 searching = false
                 pendingKw = kw
                 pendingTotal = total
@@ -146,11 +139,11 @@ fun SearchScreen(
         }
     }
 
-    /** 用户确认继续：分批续查直到硬阈值或取完全部命中，期间更新进度 */
     fun continueSearch(kw: String, total: Int) {
         pendingTotal = 0
+        activeJob?.cancel()
         val target = minOf(total, settings.searchHardLimit)
-        scope.launch {
+        activeJob = scope.launch {
             searching = true
             progressTarget = target
             progressHits = 0
@@ -171,29 +164,29 @@ fun SearchScreen(
         }
     }
 
-    /** 用户取消：取回软阈值内的结果并展示 */
     fun cancelSearch(kw: String, total: Int) {
         pendingTotal = 0
+        activeJob?.cancel()
         val soft = settings.searchSoftLimit
-        scope.launch {
+        activeJob = scope.launch {
             searching = true
             val hits = withContext(ioDispatcher) { container.queries.search(kw, soft) }
             finishSearch(hits, total, kw, soft)
         }
     }
 
-    // 新搜索后回到列表顶部；从阅读页返回时不触发，以恢复原滚动位置
     LaunchedEffect(session.activeKeyword, session.results) {
         if (session.requestScrollTop) {
             listState.scrollToItem(0)
             session.requestScrollTop = false
         }
     }
-    // 调试深链：带初始关键词时自动执行一次检索（仅当 session 尚无结果）
-    LaunchedEffect(Unit) {
-        if (initialQuery.isNotBlank() && session.results.isEmpty()) doSearch(initialQuery)
+    LaunchedEffect(initialQuery) {
+        if (initialQuery.isNotBlank() && session.results.isEmpty()) {
+            doSearch(initialQuery)
+            onQueryConsumed()
+        }
     }
-    // 离开搜索页时记录滚动位置，供返回时恢复
     DisposableEffect(Unit) {
         onDispose {
             session.scrollIndex = listState.firstVisibleItemIndex
@@ -201,256 +194,256 @@ fun SearchScreen(
         }
     }
 
-    Scaffold(
-        modifier = modifier,
-        topBar = {
-            TopAppBar(
-                title = { Text("全文检索") },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
-            )
-        },
-    ) { padding ->
-        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
-            val side = comfortableSidePadding(maxContent = 820.dp)
+    Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val isCompact = maxWidth < 600.dp
+            val side = comfortableSidePadding(maxContent = 960.dp, min = if (isCompact) 16.dp else 32.dp)
+
             Column(Modifier.fillMaxSize()) {
-            // 检索条：输入框与「检索」按钮同一行，按钮随输入可用性变化，
-            // 桌面端不必依赖回车，触屏端也能明确点到触发点
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = side, end = side, top = 8.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedTextField(
-                    value = session.query,
-                    onValueChange = { session.query = it },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyLarge,
-                    shape = RoundedCornerShape(28.dp),
-                    placeholder = {
-                        Text(
-                            "全库检索 ${totalArticles ?: 38978} 篇志书文献",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (session.query.isNotEmpty()) {
-                            androidx.compose.material3.IconButton(onClick = {
-                                session.clear()
-                            }) {
-                                Icon(Icons.Filled.Clear, contentDescription = "清除")
-                            }
-                        }
-                    },
-                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-                        onSearch = { doSearch(session.query) },
-                    ),
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                        imeAction = ImeAction.Search,
-                    ),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                        focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                    ),
-                )
-                Spacer(Modifier.width(10.dp))
-                androidx.compose.material3.Button(
-                    onClick = { doSearch(session.query) },
-                    enabled = session.query.isNotBlank() && !searching,
-                    shape = RoundedCornerShape(24.dp),
-                    contentPadding = PaddingValues(horizontal = 22.dp, vertical = 14.dp),
+                // 标题与一体化胶囊检索条（对齐 Stitch FullTextSearch）
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = side, end = side, top = if (isCompact) 18.dp else 28.dp, bottom = 10.dp),
                 ) {
-                    Text("检索", style = MaterialTheme.typography.labelLarge)
-                }
-            }
-
-            when {
-                searching -> if (progressTarget > 0) {
-                    // 续查阶段：已知总量，展示确定性进度
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 20.dp)) {
-                        Text(
-                            "已检索 $progressHits / $progressTarget 篇…",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        LinearProgressIndicator(
-                            progress = {
-                                if (progressTarget > 0) {
-                                    progressHits.toFloat() / progressTarget
-                                } else 0f
-                            },
-                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                } else {
-                    Row(
-                        Modifier.fillMaxWidth().padding(28.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            "检索中（全表扫描约 1–3 秒）…",
-                            Modifier.padding(start = 12.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Text(
+                        "全文检索",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    SearchInputPill(
+                        query = session.query,
+                        placeholder = totalArticles?.let { "全库检索 ${formatCount(it)} 篇志书文献" }
+                            ?: "全库检索志书文献",
+                        searching = searching,
+                        onQueryChange = { session.query = it },
+                        onClear = {
+                            activeJob?.cancel()
+                            searching = false
+                            session.clear()
+                        },
+                        onSearch = { doSearch(session.query) },
+                    )
                 }
 
-                session.results.isNotEmpty() -> {
-                    // 按书目大分类分组：默认仅显示分类名与命中数，点击分类展开该类结果
-                    val groups = remember(session.results) {
-                        SearchGrouping.groupByCategory(session.results)
-                    }
-                    val expanded = session.expandedCats
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(start = side, end = side, top = 10.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "命中 ${session.totalHits} 篇",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            buildString {
-                                append("${groups.size} 个书目分类 · 点击展开/收起")
-                                if (session.cappedAt > 0) {
-                                    append("（已达上限，仅展示前 ${session.cappedAt} 篇）")
-                                }
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            start = side, end = side, top = 4.dp, bottom = 16.dp,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        groups.forEach { group ->
-                            // 粘性分类头：滚动经过该分类内容时头部始终钉在列表顶部，
-                            // 长结果集中随时可点击折叠，无需滚回顶部
-                            stickyHeader(key = "cat-${group.category}") {
-                                CategoryHeader(
-                                    category = group.category,
-                                    count = group.hits.size,
-                                    expanded = group.category in expanded,
-                                    onClick = { session.toggleCategory(group.category) },
-                                )
-                            }
-                            if (group.category in expanded) {
-                                items(group.hits, key = { it.id }) { hit ->
-                                    ResultCard(
-                                        hit = hit,
-                                        keyword = session.activeKeyword,
-                                        // 展开后的命中项向右缩进，形成「分类 > 篇目」的层级感
-                                        modifier = Modifier.padding(start = 8.dp),
-                                        onClick = {
-                                            navigator.openChapter(hit.id, session.activeKeyword)
-                                        },
-                                    )
-                                }
-                            }
+                when {
+                    searching -> if (progressTarget > 0) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = side, vertical = 20.dp)) {
+                            Text(
+                                "已检索 ${formatCount(progressHits)} / ${formatCount(progressTarget)} 篇…",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            LinearProgressIndicator(
+                                progress = {
+                                    if (progressTarget > 0) progressHits.toFloat() / progressTarget else 0f
+                                },
+                                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                            )
                         }
-                    }
-                }
-
-                history.isNotEmpty() -> {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(start = side, end = side - 8.dp, top = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "搜索历史",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        TextButton(onClick = {
-                            container.searchHistory.clear()
-                            historyVersion++
-                        }) { Text("清除") }
-                    }
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = side, end = side, bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(history, key = { it }) { kw ->
-                            ResultCard(
-                                hit = null,
-                                keyword = kw,
-                                fallbackTitle = kw,
-                                fallbackSubtitle = "点击再次检索",
-                                onClick = { doSearch(kw) },
+                    } else {
+                        Row(
+                            Modifier.fillMaxWidth().padding(32.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                "正在全库并发检索…",
+                                Modifier.padding(start = 12.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
-                }
 
-                else -> SearchEmpty(
-                    hasQuery = session.query.isNotBlank(),
-                    noResult = session.searched,
-                    onSearch = { doSearch(session.query) },
-                    modifier = Modifier.fillMaxSize(),
-                )
+                    session.results.isNotEmpty() -> {
+                        val groups = remember(session.results) {
+                            SearchGrouping.groupByCategory(session.results)
+                        }
+                        val expanded = session.expandedCats
+                        val anyExpanded = expanded.isNotEmpty()
+
+                        // 摘要条 + 全部展开/收起按钮
+                        Column(Modifier.fillMaxWidth().padding(horizontal = side)) {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp, bottom = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    buildString {
+                                        append("命中 ${formatCount(session.totalHits)} 篇 · ${groups.size} 个书目分类")
+                                        if (session.cappedAt > 0) {
+                                            append("（已展示前 ${formatCount(session.cappedAt)} 篇）")
+                                        }
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                SubtleActionButton(
+                                    onClick = {
+                                        session.expandedCats = if (anyExpanded) {
+                                            emptySet()
+                                        } else {
+                                            groups.mapTo(HashSet()) { it.category }
+                                        }
+                                    },
+                                ) {
+                                    Text(
+                                        if (anyExpanded) "全部收起" else "全部展开",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        }
+
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = side, end = side, top = 12.dp, bottom = 28.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            groups.forEach { group ->
+                                val isOpen = group.category in expanded
+                                stickyHeader(key = "cat-${group.category}") {
+                                    CategoryGroupHeader(
+                                        category = group.category,
+                                        count = group.hits.size,
+                                        expanded = isOpen,
+                                        onClick = { session.toggleCategory(group.category) },
+                                    )
+                                }
+                                if (isOpen) {
+                                    items(group.hits, key = { it.id }) { hit ->
+                                        SearchResultCard(
+                                            hit = hit,
+                                            keyword = session.activeKeyword,
+                                            isCompact = isCompact,
+                                            modifier = Modifier.padding(start = 6.dp),
+                                            onClick = {
+                                                navigator.openChapter(hit.id, session.activeKeyword)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    history.isNotEmpty() && !session.searched -> {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(start = side, end = side, top = 8.dp, bottom = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "最近搜索",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            TextButton(onClick = {
+                                container.searchHistory.clear()
+                                historyVersion++
+                            }) { Text("清空") }
+                        }
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = side, end = side, bottom = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(history, key = { it }) { kw ->
+                                Surface(
+                                    onClick = { doSearch(kw) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                ) {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Search,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.outline,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Spacer(Modifier.width(12.dp))
+                                        Text(
+                                            kw,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.outline,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    else -> EmptyState(
+                        glyph = "检",
+                        title = if (session.searched) "未检索到相关篇目" else "输入关键词，全库检索志书文献",
+                        hint = if (session.searched) "请尝试更换或精简关键词"
+                        else "可试试：关中书院 · 大雁塔 · 城墙 · 咸阳",
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
-        }
         }
     }
 
-    // 超过软阈值：暂停并询问是否继续（取消则展示已检索到的前 softLimit 条）
     if (pendingTotal > 0) {
         AlertDialog(
             onDismissRequest = { cancelSearch(pendingKw, pendingTotal) },
             title = { Text("检索结果较多") },
             text = {
                 Text(
-                    "本次检索共命中 $pendingTotal 篇，超过当前设定的 ${settings.searchSoftLimit} 条提醒阈值。" +
-                        "继续检索将占用更多系统资源，并需要更长的等待时间。",
+                    "本次检索共命中 ${formatCount(pendingTotal)} 篇，超过当前设定的 ${formatCount(settings.searchSoftLimit)} 条提醒阈值。" +
+                        "继续加载将展示更多条目（上限 ${formatCount(settings.searchHardLimit)} 条）。",
                 )
             },
             confirmButton = {
-                TextButton(onClick = { continueSearch(pendingKw, pendingTotal) }) { Text("继续搜索") }
+                TextButton(onClick = { continueSearch(pendingKw, pendingTotal) }) { Text("继续加载") }
             },
             dismissButton = {
-                TextButton(onClick = { cancelSearch(pendingKw, pendingTotal) }) { Text("取消搜索") }
+                TextButton(onClick = { cancelSearch(pendingKw, pendingTotal) }) {
+                    Text("仅看前 ${formatCount(settings.searchSoftLimit)} 篇")
+                }
             },
         )
     }
 
-    // 达到硬阈值被强制终止的告知
     if (forceStopped) {
         AlertDialog(
             onDismissRequest = { forceStopped = false },
-            title = { Text("已达结果上限") },
+            title = { Text("已达单次展示上限") },
             text = {
                 Text(
-                    "检索结果已达到当前设定的 ${settings.searchHardLimit} 条上限，已自动停止检索，" +
-                        "当前仅展示已检索到的结果。",
+                    "检索结果已达到当前设定的 ${formatCount(settings.searchHardLimit)} 条上限，" +
+                        "可在设置页调整检索阈值。",
                 )
             },
             confirmButton = {
@@ -460,212 +453,219 @@ fun SearchScreen(
     }
 }
 
-/**
- * 书目大分类分组头：左侧朱砂竖条标示分组，右侧箭头指示展开状态；
- * 底色与结果卡片一致，靠形状与竖条区分层级，避免整片色块压过内容。
- */
 @Composable
-private fun CategoryHeader(
+private fun SearchInputPill(
+    query: String,
+    placeholder: String,
+    searching: Boolean,
+    onQueryChange: (String) -> Unit,
+    onClear: () -> Unit,
+    onSearch: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(percent = 50),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Filled.Search,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (query.isEmpty()) {
+                    Text(
+                        placeholder,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        color = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                )
+            }
+            if (query.isNotEmpty()) {
+                IconButton(onClick = onClear, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        Icons.Filled.Clear,
+                        contentDescription = "清除",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.width(4.dp))
+            val enabled = query.isNotBlank() && !searching
+            Surface(
+                onClick = onSearch,
+                enabled = enabled,
+                shape = RoundedCornerShape(percent = 50),
+                color = if (enabled) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Text(
+                    "检索",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (enabled) MaterialTheme.colorScheme.onPrimary
+                    else MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryGroupHeader(
     category: String,
     count: Int,
     expanded: Boolean,
     onClick: () -> Unit,
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth().clickable { onClick() },
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 0.dp,
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.small,
+        color = if (expanded) MaterialTheme.colorScheme.surfaceContainerLow
+        else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier
-                    .size(width = 3.dp, height = 14.dp)
-                    .clip(RoundedCornerShape(percent = 50))
-                    .background(
-                        if (expanded) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.outline,
-                    ),
+            Icon(
+                imageVector = if (expanded) LocalIcons.ExpandMore else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = if (expanded) "收起" else "展开",
+                tint = if (expanded) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(19.dp),
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(8.dp))
             Text(
                 category,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
-            CountBadge("$count 篇")
-            Spacer(Modifier.width(6.dp))
-            Icon(
-                imageVector = if (expanded) LocalIcons.ExpandLess else LocalIcons.ExpandMore,
-                contentDescription = if (expanded) "收起" else "展开",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
+            Text(
+                "${formatCount(count)} 篇",
+                style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
 }
 
 @Composable
-private fun ResultCard(
-    hit: SearchHit?,
+private fun SearchResultCard(
+    hit: SearchHit,
     keyword: String,
-    fallbackTitle: String = "",
-    fallbackSubtitle: String = "",
+    isCompact: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth().clickable { onClick() },
+    val ext = LocalXianzhiColors.current
+    Surface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-        ) {
-            if (hit != null) {
-                // 每张结果前的朱砂细竖条：在长结果集中形成稳定的视觉锚点
-                Box(
-                    Modifier
-                        .padding(top = 3.dp)
-                        .size(width = 3.dp, height = 26.dp)
-                        .clip(RoundedCornerShape(percent = 50))
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
-                )
-                Spacer(Modifier.width(11.dp))
-            }
-            Column(Modifier.weight(1f)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+            if (isCompact) {
                 Text(
-                    highlightText(hit?.title ?: fallbackTitle, keyword),
+                    buildHighlightedText(hit.title, keyword, ext.highlightBackground, ext.onHighlight),
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    hit?.let { "${it.cat} · ${it.bookTitle}" } ?: fallbackSubtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline,
+                    hit.bookTitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
+                    modifier = Modifier.padding(top = 3.dp),
                 )
-                val snip = hit?.snippet
-                if (snip != null) {
-                    Spacer(Modifier.height(6.dp))
-                    SnippetView(snip, keyword)
+            } else {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        buildHighlightedText(hit.title, keyword, ext.highlightBackground, ext.onHighlight),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    Text(
+                        hit.bookTitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
+            }
+            val snip = hit.snippet
+            if (snip != null) {
+                Spacer(Modifier.height(6.dp))
+                SnippetView(snip, keyword)
             }
         }
     }
 }
 
-/** 命中原文片段：命中行高亮显示，前后各 2 行为上下文；关键词黄底标记 */
 @Composable
 private fun SnippetView(snippet: SearchSnippet, keyword: String) {
+    val ext = LocalXianzhiColors.current
     val onVariant = MaterialTheme.colorScheme.onSurfaceVariant
     val onSurface = MaterialTheme.colorScheme.onSurface
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         snippet.lines.forEachIndexed { i, line ->
             val isHit = i == snippet.hitLine
-            if (i == 0 && snippet.truncatedBefore) {
-                Text("…", style = MaterialTheme.typography.bodySmall, color = onVariant)
-            }
             Text(
-                highlightText(line, keyword),
-                style = if (isHit) MaterialTheme.typography.bodyMedium
-                else MaterialTheme.typography.bodySmall,
-                fontWeight = if (isHit) FontWeight.SemiBold else FontWeight.Normal,
+                buildHighlightedText(line, keyword, ext.highlightBackground, ext.onHighlight),
+                style = if (isHit) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
                 color = if (isHit) onSurface else onVariant,
-                maxLines = 3,
+                maxLines = if (isHit) 3 else 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (i == snippet.lines.lastIndex && snippet.truncatedAfter) {
-                Text("…", style = MaterialTheme.typography.bodySmall, color = onVariant)
-            }
         }
         if (!snippet.bodyHit) {
             Text(
-                "（标题命中，正文无该关键词）",
+                "（标题命中）",
                 style = MaterialTheme.typography.labelSmall,
                 color = onVariant,
                 modifier = Modifier.padding(top = 2.dp),
             )
-        }
-    }
-}
-
-/** 给文本中的关键词加黄底，返回带注解字符串 */
-private fun highlightText(text: String, keyword: String): AnnotatedString {
-    if (keyword.isBlank()) return AnnotatedString(text)
-    return buildAnnotatedString {
-        var start = 0
-        while (true) {
-            val idx = text.indexOf(keyword, start)
-            if (idx < 0) {
-                append(text.substring(start))
-                break
-            }
-            append(text.substring(start, idx))
-            withStyle(SpanStyle(background = HIGHLIGHT_COLOR)) {
-                append(text.substring(idx, idx + keyword.length))
-            }
-            start = idx + keyword.length
-        }
-    }
-}
-
-@Composable
-private fun SearchEmpty(
-    hasQuery: Boolean,
-    noResult: Boolean,
-    onSearch: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(modifier, contentAlignment = Alignment.Center) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(32.dp),
-        ) {
-            Surface(
-                shape = RoundedCornerShape(percent = 50),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.size(72.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Filled.Search,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(32.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            Text(
-                when {
-                    noResult -> "未找到相关篇目，换个关键词试试"
-                    hasQuery -> "输入完成后回车或点此开始检索"
-                    else -> "输入关键词，全库检索志书文献"
-                },
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.clickable(enabled = hasQuery && !noResult) { onSearch() },
-            )
-            Spacer(Modifier.height(6.dp))
-            if (!noResult) {
-                Text(
-                    "可试试：西安 · 城墙 · 县志 · 人物",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
     }
 }

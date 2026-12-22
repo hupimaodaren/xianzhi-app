@@ -1,7 +1,6 @@
 package org.xadfz.xianzhi.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,56 +20,52 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.xadfz.xianzhi.data.AppContainer
 import org.xadfz.xianzhi.model.Collection
 import org.xadfz.xianzhi.model.Favorite
 import org.xadfz.xianzhi.ui.AppNavigator
+import org.xadfz.xianzhi.ui.CollectionOptionRow
 import org.xadfz.xianzhi.ui.CountBadge
 import org.xadfz.xianzhi.ui.EmptyState
 import org.xadfz.xianzhi.ui.LocalIcons
 import org.xadfz.xianzhi.ui.SealBadge
-import org.xadfz.xianzhi.ui.SectionLabel
-import org.xadfz.xianzhi.ui.sealGlyph
+import org.xadfz.xianzhi.ui.SubtleActionButton
 import org.xadfz.xianzhi.ui.comfortableSidePadding
+import org.xadfz.xianzhi.ui.formatCount
+import org.xadfz.xianzhi.ui.sealGlyph
 import org.xadfz.xianzhi.util.ioDispatcher
 
 /** 合集过滤：null=全部，-1=未分组，其余为合集 id */
 private data class CollFilter(val label: String, val id: Long?)
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FavoritesScreen(
     container: AppContainer,
@@ -78,6 +73,7 @@ fun FavoritesScreen(
     modifier: Modifier = Modifier,
 ) {
     val repo = container.favorites
+    val scope = rememberCoroutineScope()
 
     val collections by produceState<List<Collection>>(emptyList(), repo.version) {
         value = withContext(ioDispatcher) { repo.listCollections() }
@@ -99,102 +95,154 @@ fun FavoritesScreen(
     val selectedColl = remember(collections, selectedId) {
         collections.firstOrNull { it.id == selectedId }
     }
-    Scaffold(
-        modifier = modifier,
-        topBar = {
-            TopAppBar(
-                title = { Text("收藏") },
-                actions = {
-                    selectedColl?.let { coll ->
-                        IconButton(onClick = { renamingColl = coll }) {
-                            Icon(
-                                LocalIcons.DriveFileRenameOutline,
-                                contentDescription = "重命名合集",
-                            )
-                        }
-                        IconButton(onClick = {
-                            repo.deleteCollection(coll.id)
-                            selectedId = null
-                        }) {
-                            Icon(Icons.Filled.Delete, contentDescription = "删除合集")
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
-            )
-        },
-    ) { padding ->
-        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
-            val side = comfortableSidePadding(maxContent = 860.dp)
+
+    Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val isCompact = maxWidth < 600.dp
+            val side = comfortableSidePadding(maxContent = 920.dp, min = if (isCompact) 16.dp else 32.dp)
+
             Column(Modifier.fillMaxSize()) {
-                // 当前合集摘要：左侧朱砂竖条标题 + 右侧篇数，与书目页统计行同构
-                Row(
+                // 标题与合集管理栏
+                Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(start = side, end = side, top = 6.dp, bottom = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .padding(start = side, end = side, top = if (isCompact) 18.dp else 28.dp),
                 ) {
-                    SectionLabel(selectedColl?.name ?: if (selectedId == -1L) "未分组" else "全部收藏")
-                    Spacer(Modifier.weight(1f))
-                    CountBadge("${favorites.size} 篇")
-                }
-                // 合集选择行
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(start = side, end = side, top = 6.dp, bottom = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    filters.forEach { f ->
-                        FilterChip(
-                            selected = selectedId == f.id,
-                            onClick = { selectedId = f.id },
-                            label = { Text(f.label) },
-                            shape = RoundedCornerShape(percent = 50),
-                        )
-                    }
-                    // 新建合集：与 chip 同高的圆形按钮，避免行内出现孤立的方形图标按钮
-                    Surface(
-                        shape = RoundedCornerShape(percent = 50),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier.size(36.dp).clickable { showNewColl = true },
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Filled.Add,
-                                contentDescription = "新建合集",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(19.dp),
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "我的收藏",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
+                            Spacer(Modifier.width(10.dp))
+                            CountBadge("${formatCount(favorites.size)} 篇", accent = favorites.isNotEmpty())
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            selectedColl?.let { coll ->
+                                SubtleActionButton(onClick = { renamingColl = coll }) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            LocalIcons.DriveFileRenameOutline,
+                                            contentDescription = "重命名合集",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        if (!isCompact) {
+                                            Spacer(Modifier.width(5.dp))
+                                            Text("重命名", style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    }
+                                }
+                                SubtleActionButton(
+                                    onClick = {
+                                        selectedId = null
+                                        scope.launch(ioDispatcher) { repo.deleteCollection(coll.id) }
+                                    },
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            Icons.Filled.Delete,
+                                            contentDescription = "删除合集",
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        if (!isCompact) {
+                                            Spacer(Modifier.width(5.dp))
+                                            Text(
+                                                "删除合集",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.error,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            SubtleActionButton(onClick = { showNewColl = true }) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        Icons.Filled.Add,
+                                        contentDescription = "新建合集",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        "新建合集",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
                         }
                     }
+
+                    Spacer(Modifier.height(14.dp))
+
+                    // 合集筛选胶囊条
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(bottom = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        filters.forEach { f ->
+                            val selected = selectedId == f.id
+                            Surface(
+                                onClick = { selectedId = f.id },
+                                shape = RoundedCornerShape(percent = 50),
+                                color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                                    else MaterialTheme.colorScheme.outlineVariant,
+                                ),
+                            ) {
+                                Text(
+                                    f.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+                                )
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
 
                 if (favorites.isEmpty()) {
-                    EmptyFavorites(
-                        hasCollections = collections.isNotEmpty(),
+                    EmptyState(
+                        glyph = "藏",
+                        title = "还没有收藏",
+                        hint = if (collections.isNotEmpty()) "阅读时点击右上角书签即可收藏本篇"
+                        else "阅读时点击书签图标收藏，可按主题新建合集分组管理",
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            start = side, end = side, top = 4.dp, bottom = 16.dp,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(start = side, end = side, top = 14.dp, bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(favorites, key = { it.id }) { fav ->
-                            FavoriteItem(
+                            FavoriteItemCard(
                                 fav = fav,
-                                allCollections = collections,
                                 onClick = { navigator.openChapter(fav.articleId) },
                                 onMove = { movingFavorite = fav },
                                 onRemove = {
-                                    repo.removeFavorite(fav.articleId)
+                                    scope.launch(ioDispatcher) { repo.removeFavorite(fav.articleId) }
                                 },
                             )
                         }
@@ -210,8 +258,8 @@ fun FavoritesScreen(
             initial = "",
             onDismiss = { showNewColl = false },
             onConfirm = { name ->
-                repo.createCollection(name)
                 showNewColl = false
+                scope.launch(ioDispatcher) { repo.createCollection(name) }
             },
         )
     }
@@ -221,8 +269,8 @@ fun FavoritesScreen(
             initial = coll.name,
             onDismiss = { renamingColl = null },
             onConfirm = { name ->
-                repo.renameCollection(coll.id, name)
                 renamingColl = null
+                scope.launch(ioDispatcher) { repo.renameCollection(coll.id, name) }
             },
         )
     }
@@ -232,63 +280,59 @@ fun FavoritesScreen(
             collections = collections,
             onDismiss = { movingFavorite = null },
             onConfirm = { collId ->
-                repo.moveToCollection(fav.articleId, collId)
                 movingFavorite = null
+                scope.launch(ioDispatcher) { repo.moveToCollection(fav.articleId, collId) }
             },
         )
     }
 }
 
 @Composable
-private fun FavoriteItem(
+private fun FavoriteItemCard(
     fav: Favorite,
-    allCollections: List<Collection>,
     onClick: () -> Unit,
     onMove: () -> Unit,
     onRemove: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable { onClick() },
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 13.dp, bottom = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // 以篇目标题首字作印章，与书目页的分类印章保持同一视觉语言
-            SealBadge(text = sealGlyph(fav.title), size = 38.dp)
-            Spacer(Modifier.width(13.dp))
+            SealBadge(text = sealGlyph(fav.title).ifBlank { "藏" }, size = 38.dp)
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     fav.title,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                Text(
+                    if (fav.cat.isBlank() || fav.bookTitle.startsWith(fav.cat)) fav.bookTitle
+                    else "${fav.cat} · ${fav.bookTitle}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 3.dp),
-                ) {
-                    Text(
-                        // 栏目名已是书名前缀时（如「西安市志」与「西安市志（1991-2010）· 第一卷」）不再重复
-                        if (fav.cat.isBlank() || fav.bookTitle.startsWith(fav.cat)) fav.bookTitle
-                        else "${fav.cat} · ${fav.bookTitle}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                }
+                )
             }
             Box {
                 IconButton(onClick = { menuOpen = true }) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "更多操作")
+                    Icon(
+                        Icons.Filled.MoreVert,
+                        contentDescription = "更多操作",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(
@@ -349,55 +393,21 @@ private fun MoveCollectionDialog(
                 Text(
                     "「${favorite.title}」",
                     style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(8.dp))
-                Column {
-                    MoveOption("未分组", selected = favorite.collectionId == null) {
-                        onConfirm(null)
-                    }
-                    collections.forEach { c ->
-                        MoveOption(c.name, selected = favorite.collectionId == c.id) {
-                            onConfirm(c.id)
-                        }
+                CollectionOptionRow("未分组", selected = favorite.collectionId == null) {
+                    onConfirm(null)
+                }
+                collections.forEach { c ->
+                    CollectionOptionRow(c.name, selected = favorite.collectionId == c.id) {
+                        onConfirm(c.id)
                     }
                 }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
     )
-}
-
-@Composable
-private fun MoveOption(name: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            if (selected) LocalIcons.Bookmark else LocalIcons.BookmarkBorder,
-            contentDescription = null,
-            tint = if (selected) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(Modifier.width(10.dp))
-        Text(name, style = MaterialTheme.typography.bodyLarge)
-    }
-}
-
-@Composable
-private fun EmptyFavorites(hasCollections: Boolean, modifier: Modifier = Modifier) {
-    Box(modifier, contentAlignment = Alignment.Center) {
-        EmptyState(
-            glyph = "藏",
-            title = "还没有收藏",
-            hint = if (hasCollections) "阅读时点击书签图标即可收藏"
-            else "阅读时点击书签图标收藏，可在此新建合集分组",
-        )
-    }
 }

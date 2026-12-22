@@ -1,35 +1,60 @@
 package org.xadfz.xianzhi.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * 全站通用的小构件：印章式序号、计数标签、空状态。
- * 统一放在这里，避免各页面重复实现导致视觉语言漂移。
+ * 全站通用构件与格式化工具（对齐 Stitch DESIGN.md）：
+ * - 印章徽标、数字千分位格式化、计数胶囊、分组标题、细线图标按钮、空状态、关键词高亮、合集选项行。
  */
 
-/**
- * 取一个适合做印章的字：跳过书名号、方括号、空白等无意义的排版符号，
- * 取第一个汉字/字母/数字；整段没有可用字符时退回首个字符。
- */
+/** 千分位格式化整数（如 148044 -> "148,044"） */
+fun formatCount(n: Int): String {
+    val s = n.toString()
+    if (s.length <= 3) return s
+    val sb = StringBuilder(s.length + s.length / 3)
+    val start = if (s[0] == '-') 1 else 0
+    if (start == 1) sb.append('-')
+    val len = s.length - start
+    for (i in 0 until len) {
+        if (i > 0 && (len - i) % 3 == 0) sb.append(',')
+        sb.append(s[start + i])
+    }
+    return sb.toString()
+}
+
+/** 取一个适合做印章的字：跳过书名号、方括号、空白等无意义的排版符号 */
 fun sealGlyph(source: String): String {
     for (ch in source) {
         if (ch.isLetterOrDigit()) return ch.toString()
@@ -37,19 +62,20 @@ fun sealGlyph(source: String): String {
     return source.trim().take(1)
 }
 
-/** 印章式序号：朱砂淡底圆角方内衬线汉字，用于分类与书目的顺序标号 */
+/** 印章式徽标：朱砂或淡朱砂圆角方内衬线汉字 */
 @Composable
 fun SealBadge(
     text: String,
     modifier: Modifier = Modifier,
-    size: Dp = 42.dp,
-    container: Color = MaterialTheme.colorScheme.primaryContainer,
-    content: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+    size: Dp = 38.dp,
+    solid: Boolean = false,
+    container: Color = if (solid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
+    content: Color = if (solid) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
 ) {
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(size / 4))
+            .clip(RoundedCornerShape(6.dp))
             .background(container),
         contentAlignment = Alignment.Center,
     ) {
@@ -62,44 +88,104 @@ fun SealBadge(
     }
 }
 
-/** 计数标签：淡底胶囊，承载「N 部」「N 篇」这类次要统计信息 */
+/** 计数标签：淡底胶囊 + 等宽数字，承载「N 部」「N 篇」类统计信息 */
 @Composable
 fun CountBadge(
     text: String,
     modifier: Modifier = Modifier,
-    container: Color = MaterialTheme.colorScheme.surfaceVariant,
-    content: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    accent: Boolean = false,
+    container: Color = if (accent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+    content: Color = if (accent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(percent = 50))
             .background(container)
-            .padding(horizontal = 9.dp, vertical = 2.dp),
+            .padding(horizontal = 10.dp, vertical = 3.dp),
     ) {
-        Text(text, style = MaterialTheme.typography.labelMedium, color = content)
+        Text(
+            text,
+            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+            color = content,
+        )
     }
 }
 
-/** 分组小标题：左侧一竖朱砂短线，右侧文字，用作列表区的区段名称 */
+/** 分组小标题：左侧朱砂竖线 + 右侧标题文字 */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier
-                .size(width = 3.dp, height = 12.dp)
+                .size(width = 3.dp, height = 13.dp)
                 .clip(RoundedCornerShape(percent = 50))
                 .background(MaterialTheme.colorScheme.primary),
         )
         Spacer(Modifier.width(8.dp))
         Text(
             text,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
 
-/** 空状态：淡底圆形印章字 + 主标题 + 辅助说明 */
+/** 细线圆角返回按钮（与 Stitch 桌面/移动上下文顶栏一致） */
+@Composable
+fun OutlinedBackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = onBack,
+        modifier = modifier.size(38.dp),
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "返回上一级",
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(19.dp),
+            )
+        }
+    }
+}
+
+/** 细线小按钮（顶栏「全部展开 / 全部收起」「Aa 排版」等次级操作） */
+@Composable
+fun SubtleActionButton(
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    highlighted: Boolean = false,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val bg = when {
+        highlighted -> MaterialTheme.colorScheme.primaryContainer
+        else -> MaterialTheme.colorScheme.surface
+    }
+    val borderColor = when {
+        highlighted -> MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+        else -> MaterialTheme.colorScheme.outlineVariant
+    }
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier,
+        shape = MaterialTheme.shapes.small,
+        color = if (enabled) bg else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, if (enabled) borderColor else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+    ) {
+        Box(
+            Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            content()
+        }
+    }
+}
+
+/** 空状态：圆形印章字 + 主标题 + 辅助说明 */
 @Composable
 fun EmptyState(
     glyph: String,
@@ -112,24 +198,25 @@ fun EmptyState(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.padding(32.dp),
         ) {
-            Box(
-                Modifier
-                    .size(72.dp)
-                    .clip(RoundedCornerShape(percent = 50))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center,
+            Surface(
+                modifier = Modifier.size(72.dp),
+                shape = RoundedCornerShape(percent = 50),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
-                Text(
-                    glyph,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        glyph,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             Spacer(Modifier.height(16.dp))
             Text(
                 title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.height(6.dp))
             Text(
@@ -138,5 +225,84 @@ fun EmptyState(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+/** 合集选择行（收藏页移动合集与阅读页添加合集复用，消除重复实现） */
+@Composable
+fun CollectionOptionRow(
+    name: String,
+    selected: Boolean,
+    isAddNew: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            if (isAddNew) Icons.Filled.Add
+            else if (selected) LocalIcons.Bookmark
+            else LocalIcons.BookmarkBorder,
+            contentDescription = null,
+            tint = if (selected || isAddNew) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            name,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        )
+    }
+}
+
+/** 主题自适应关键词高亮（浅色藤黄宣纸底 / 深色琥珀夜读底，全站统一复用） */
+fun AnnotatedString.Builder.appendHighlightedText(
+    text: String,
+    keyword: String?,
+    highlightBg: Color,
+    onHighlight: Color,
+) {
+    if (keyword.isNullOrBlank()) {
+        append(text)
+        return
+    }
+    var start = 0
+    while (true) {
+        val idx = text.indexOf(keyword, start)
+        if (idx < 0) {
+            append(text.substring(start))
+            break
+        }
+        append(text.substring(start, idx))
+        withStyle(
+            SpanStyle(
+                background = highlightBg,
+                color = onHighlight,
+                fontWeight = FontWeight.Medium,
+            ),
+        ) {
+            append(text.substring(idx, idx + keyword.length))
+        }
+        start = idx + keyword.length
+    }
+}
+
+fun buildHighlightedText(
+    text: String,
+    keyword: String,
+    highlightBg: Color,
+    onHighlight: Color,
+): AnnotatedString {
+    if (keyword.isBlank()) return AnnotatedString(text)
+    return buildAnnotatedString {
+        appendHighlightedText(text, keyword, highlightBg, onHighlight)
     }
 }
