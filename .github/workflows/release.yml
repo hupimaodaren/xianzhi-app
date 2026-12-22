@@ -36,7 +36,8 @@ concurrency:
   group: release-${{ inputs.tag || github.ref_name }}
 
 env:
-  DATA_TAG: data-v2
+  DATA_TAG: data-v3
+  IMG_DATA_TAG: data-v2
   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
 jobs:
@@ -81,8 +82,10 @@ jobs:
       - name: Download data
         run: |
           mkdir -p dl data
-          gh release download "$DATA_TAG" --dir dl
-          cp dl/xianzhi.db dl/xianzhi_img.db data/
+          gh release download "$DATA_TAG" --dir dl --pattern 'xianzhi.db'
+          gh release download "$IMG_DATA_TAG" --dir dl --pattern 'missing_chars.zip' --pattern 'content_images.zip'
+          cp dl/xianzhi.db data/xianzhi.db
+          cp dl/xianzhi.db data/xianzhi_img.db
           unzip -q dl/missing_chars.zip -d data
           unzip -q dl/content_images.zip -d data
           ls data; du -sh data
@@ -119,7 +122,8 @@ jobs:
         run: |
           mkdir -p dl data
           # 只取文字版所需的两项，避免下载数百 MB 的配图包
-          gh release download "$DATA_TAG" --dir dl --pattern 'xianzhi.db' --pattern 'missing_chars.zip'
+          gh release download "$DATA_TAG" --dir dl --pattern 'xianzhi.db'
+          gh release download "$IMG_DATA_TAG" --dir dl --pattern 'missing_chars.zip'
           cp dl/xianzhi.db data/
           unzip -q dl/missing_chars.zip -d data
           ls data; du -sh data
@@ -167,8 +171,10 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dl, data | Out-Null
-          gh release download "$env:DATA_TAG" --dir dl
-          Copy-Item dl\xianzhi.db, dl\xianzhi_img.db data\
+          gh release download "$env:DATA_TAG" --dir dl --pattern 'xianzhi.db'
+          gh release download "$env:IMG_DATA_TAG" --dir dl --pattern 'missing_chars.zip' --pattern 'content_images.zip'
+          Copy-Item dl\xianzhi.db data\xianzhi.db
+          Copy-Item dl\xianzhi.db data\xianzhi_img.db
           Expand-Archive dl\missing_chars.zip -DestinationPath data
           Expand-Archive dl\content_images.zip -DestinationPath data
           Get-ChildItem data
