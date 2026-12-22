@@ -30,10 +30,11 @@ object DesktopDataDeployer {
             }
         }
 
-        // 选定数据根：home 已部署 > 包内资源 > 开发期复制
+        // 选定数据根：正式分发包内置资源 > home 已部署 > 开发期复制。
+        // 正式安装包/便携包始终直接使用包内最新数据库与图包，避免覆盖升级后仍读取旧版 dataHome。
         val dataRoot: File = when {
-            findDb(dataHome) != null -> dataHome
             packed != null -> packed
+            findDb(dataHome) != null -> dataHome
             devSource != null -> copyFromDev(devSource, dataHome)
             else -> null
         } ?: error(

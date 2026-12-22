@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import org.xadfz.xianzhi.AppInfo
 import org.xadfz.xianzhi.db.DbFormat
 import org.xadfz.xianzhi.settings.AndroidApp
 import org.xadfz.xianzhi.settings.createSettingsStore
@@ -30,10 +31,12 @@ object AndroidDataDeployer {
         val dbName = if (imageEdition) ASSET_IMG_DB else ASSET_DB
         val dbFile = File(dir, dbName)
 
-        // 格式版本守卫：以 db_format.txt 记录已部署库的格式版本。文件缺失或
-        // 版本不符（v1 旧版升级 / 复制中断）时重新部署内置库，一次性完成
+        // 格式与版本守卫：记录 "<format>-<appVersion>"（如 "2-0.7.0"）。
+        // 文件缺失或版本不符（包括同为 v2 但数据包扩容的覆盖升级）时重新部署内置库，
+        // 并增量补齐缺失的缺字图/配图（已存在的同名图跳过）。
+        val expectedMarker = "${DbFormat.FORMAT_VERSION}-${AppInfo.APP_VERSION}"
         val marker = File(dir, FORMAT_MARKER)
-        val upgrading = dbFile.exists() && readMarker(marker) != "${DbFormat.FORMAT_VERSION}"
+        val upgrading = dbFile.exists() && readMarker(marker) != expectedMarker
         if (!dbFile.exists() || upgrading) {
             message = if (upgrading) "正在升级数据库（一次性，约需 1 分钟）…"
             else "正在复制数据库（首次启动约需 1 分钟）…"
@@ -41,23 +44,23 @@ object AndroidDataDeployer {
         }
 
         val missingDir = File(dir, DIR_MISSING)
-        if (!missingDir.exists()) {
-            message = "正在复制缺字图…"
+        if (!missingDir.exists() || upgrading) {
+            message = "正在同步缺字图…"
             copyAssetDir(ctx, ASSET_DIR_MISSING, missingDir)
         }
 
         var contentDir: File? = null
         if (imageEdition) {
             contentDir = File(dir, DIR_CONTENT)
-            if (!contentDir.exists()) {
-                message = "正在复制配图…"
+            if (!contentDir.exists() || upgrading) {
+                message = "正在同步配图…"
                 copyAssetDir(ctx, ASSET_DIR_CONTENT, contentDir)
             }
         }
 
         progress = 1f
         // db 与图片全部就绪后才写版本标记，中断则下次启动重走部署
-        runCatching { marker.writeText("${DbFormat.FORMAT_VERSION}") }
+        runCatching { marker.writeText(expectedMarker) }
         return AppContainer(
             dbPath = dbFile.absolutePath,
             missingImgDir = missingDir.absolutePath,
