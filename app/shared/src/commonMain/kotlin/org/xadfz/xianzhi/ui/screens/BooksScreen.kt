@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.withContext
 import org.xadfz.xianzhi.AppInfo
 import org.xadfz.xianzhi.data.AppContainer
+import org.xadfz.xianzhi.db.DbSchema
 import org.xadfz.xianzhi.model.Article
 import org.xadfz.xianzhi.model.Category
 import org.xadfz.xianzhi.model.TocExpansionMemory
@@ -168,6 +169,17 @@ private fun CategoryScreen(
         }
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
             val side = comfortableSidePadding(maxContent = 860.dp)
+            val allCats = categories!!
+            val byName = remember(allCats) { allCats.associateBy { it.name } }
+            val grouped = remember(allCats) {
+                val known = DbSchema.CATEGORY_GROUPS.mapNotNull { (groupTitle, names) ->
+                    val items = names.mapNotNull { byName[it] }
+                    if (items.isEmpty()) null else groupTitle to items
+                }
+                val knownSet = DbSchema.CATEGORY_ORDER.toSet()
+                val extras = allCats.filter { it.name !in knownSet }
+                if (extras.isEmpty()) known else known + ("其他" to extras)
+            }
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
@@ -175,14 +187,27 @@ private fun CategoryScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item(key = "hero") {
-                    CategoryHero(categories!!)
+                    CategoryHero(allCats)
                 }
-                itemsIndexed(categories!!, key = { _, cat -> cat.name }) { index, cat ->
-                    CategoryCard(
-                        index = index,
-                        cat = cat,
-                        onClick = { onOpenCat(cat.name) },
-                    )
+                grouped.forEach { (groupTitle, items) ->
+                    val groupBooks = items.sumOf { it.books.size }
+                    item(key = "group-$groupTitle") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            SectionLabel(groupTitle, Modifier.weight(1f))
+                            CountBadge("$groupBooks 部")
+                        }
+                    }
+                    itemsIndexed(items, key = { _, cat -> cat.name }) { index, cat ->
+                        CategoryCard(
+                            index = index,
+                            cat = cat,
+                            displayName = cat.name.substringAfter(" · ", cat.name),
+                            onClick = { onOpenCat(cat.name) },
+                        )
+                    }
                 }
             }
         }
@@ -251,7 +276,12 @@ private fun HeroStat(value: String, label: String, modifier: Modifier = Modifier
  * 右侧箭头在悬停/按压时向朱砂色过渡，形成「典籍书脊」的一列视觉节奏。
  */
 @Composable
-private fun CategoryCard(index: Int, cat: Category, onClick: () -> Unit) {
+private fun CategoryCard(
+    index: Int,
+    cat: Category,
+    displayName: String = cat.name,
+    onClick: () -> Unit,
+) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = MaterialTheme.shapes.medium,
@@ -270,7 +300,7 @@ private fun CategoryCard(index: Int, cat: Category, onClick: () -> Unit) {
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    cat.name,
+                    displayName,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
