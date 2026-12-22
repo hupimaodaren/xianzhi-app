@@ -82,12 +82,14 @@ jobs:
       - name: Download data
         run: |
           mkdir -p dl data
-          gh release download "$DATA_TAG" --dir dl --pattern 'xianzhi.db'
+          gh release download "$DATA_TAG" --dir dl --pattern 'xianzhi.db' --pattern 'missing_chars_sx.zip' --pattern 'content_images_sx.zip'
           gh release download "$IMG_DATA_TAG" --dir dl --pattern 'missing_chars.zip' --pattern 'content_images.zip'
           cp dl/xianzhi.db data/xianzhi.db
           cp dl/xianzhi.db data/xianzhi_img.db
-          unzip -q dl/missing_chars.zip -d data
-          unzip -q dl/content_images.zip -d data
+          unzip -q -o dl/missing_chars.zip -d data
+          unzip -q -o dl/missing_chars_sx.zip -d data
+          unzip -q -o dl/content_images.zip -d data
+          unzip -q -o dl/content_images_sx.zip -d data
           ls data; du -sh data
       - name: Write signing files
         run: |
@@ -122,10 +124,11 @@ jobs:
         run: |
           mkdir -p dl data
           # 只取文字版所需的两项，避免下载数百 MB 的配图包
-          gh release download "$DATA_TAG" --dir dl --pattern 'xianzhi.db'
+          gh release download "$DATA_TAG" --dir dl --pattern 'xianzhi.db' --pattern 'missing_chars_sx.zip'
           gh release download "$IMG_DATA_TAG" --dir dl --pattern 'missing_chars.zip'
           cp dl/xianzhi.db data/
-          unzip -q dl/missing_chars.zip -d data
+          unzip -q -o dl/missing_chars.zip -d data
+          unzip -q -o dl/missing_chars_sx.zip -d data
           ls data; du -sh data
       - name: Build DMG
         working-directory: app
@@ -171,12 +174,14 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dl, data | Out-Null
-          gh release download "$env:DATA_TAG" --dir dl --pattern 'xianzhi.db'
+          gh release download "$env:DATA_TAG" --dir dl --pattern 'xianzhi.db' --pattern 'missing_chars_sx.zip' --pattern 'content_images_sx.zip'
           gh release download "$env:IMG_DATA_TAG" --dir dl --pattern 'missing_chars.zip' --pattern 'content_images.zip'
           Copy-Item dl\xianzhi.db data\xianzhi.db
           Copy-Item dl\xianzhi.db data\xianzhi_img.db
-          Expand-Archive dl\missing_chars.zip -DestinationPath data
-          Expand-Archive dl\content_images.zip -DestinationPath data
+          Expand-Archive dl\missing_chars.zip -DestinationPath data -Force
+          Expand-Archive dl\missing_chars_sx.zip -DestinationPath data -Force
+          Expand-Archive dl\content_images.zip -DestinationPath data -Force
+          Expand-Archive dl\content_images_sx.zip -DestinationPath data -Force
           Get-ChildItem data
       - name: Install Inno Setup
         shell: pwsh
