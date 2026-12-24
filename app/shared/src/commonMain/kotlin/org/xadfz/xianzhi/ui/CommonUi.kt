@@ -16,11 +16,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.style.TextOverflow
+import org.xadfz.xianzhi.model.Collection
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -305,4 +314,82 @@ fun buildHighlightedText(
     return buildAnnotatedString {
         appendHighlightedText(text, keyword, highlightBg, onHighlight)
     }
+}
+
+/** 收藏到合集弹窗（工作台与移动端阅读页共用） */
+@Composable
+fun AddToCollectionDialog(
+    articleTitle: String,
+    collections: List<Collection>,
+    currentCollectionId: Long?,
+    favorited: Boolean,
+    onDismiss: () -> Unit,
+    onSelect: (Long?) -> Unit,
+    onCreateCollection: (String) -> Unit,
+    onRemove: () -> Unit,
+) {
+    var showNewField by remember { mutableStateOf(false) }
+    var newCollName by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (favorited) "移动到合集" else "添加到合集") },
+        text = {
+            Column {
+                Text(
+                    "「$articleTitle」",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(10.dp))
+                CollectionOptionRow(
+                    name = "未分组",
+                    selected = favorited && currentCollectionId == null,
+                    onClick = { onSelect(null) },
+                )
+                collections.forEach { c ->
+                    CollectionOptionRow(
+                        name = c.name,
+                        selected = favorited && currentCollectionId == c.id,
+                        onClick = { onSelect(c.id) },
+                    )
+                }
+                if (showNewField) {
+                    OutlinedTextField(
+                        value = newCollName,
+                        onValueChange = { newCollName = it },
+                        singleLine = true,
+                        label = { Text("新合集名称") },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        trailingIcon = {
+                            TextButton(
+                                onClick = {
+                                    if (newCollName.isNotBlank()) {
+                                        onCreateCollection(newCollName.trim())
+                                        newCollName = ""
+                                        showNewField = false
+                                    }
+                                },
+                            ) { Text("创建") }
+                        },
+                    )
+                } else {
+                    CollectionOptionRow(
+                        name = "新建合集",
+                        selected = false,
+                        isAddNew = true,
+                        onClick = { showNewField = true },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (favorited) {
+                TextButton(onClick = onRemove) { Text("取消收藏") }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+    )
 }

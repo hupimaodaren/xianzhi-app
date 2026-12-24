@@ -53,8 +53,8 @@ fun main() = application {
     val bookArg = System.getenv("XIANZHI_BOOK")
     val highlightArg = System.getenv("XIANZHI_HIGHLIGHT")
     val queryArg = System.getenv("XIANZHI_QUERY").orEmpty()
-    val winW = System.getenv("XIANZHI_WIDTH")?.toIntOrNull() ?: 1024
-    val winH = System.getenv("XIANZHI_HEIGHT")?.toIntOrNull() ?: 768
+    val winW = System.getenv("XIANZHI_WIDTH")?.toIntOrNull() ?: 1280
+    val winH = System.getenv("XIANZHI_HEIGHT")?.toIntOrNull() ?: 800
 
     val windowIcon = remember {
         runCatching {

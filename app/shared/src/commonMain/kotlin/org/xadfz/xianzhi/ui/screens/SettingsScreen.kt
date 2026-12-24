@@ -345,7 +345,7 @@ private fun ThemeSettingsCard(settings: SettingsState, modifier: Modifier = Modi
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    "切换宣纸浅色与夜读深色模式",
+                    "切换考据浅色与夜读深色模式",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

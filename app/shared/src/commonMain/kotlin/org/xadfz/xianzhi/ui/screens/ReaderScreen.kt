@@ -69,18 +69,21 @@ import org.xadfz.xianzhi.data.AppContainer
 import org.xadfz.xianzhi.model.ArticleDetail
 import org.xadfz.xianzhi.model.Collection
 import org.xadfz.xianzhi.model.Neighbor
+import org.xadfz.xianzhi.render.inspectArticleGlyphs
 import org.xadfz.xianzhi.render.plainText
 import org.xadfz.xianzhi.render.splitParagraphs
 import org.xadfz.xianzhi.settings.SettingsKeys
-import org.xadfz.xianzhi.ui.CollectionOptionRow
+import org.xadfz.xianzhi.ui.AddToCollectionDialog
 import org.xadfz.xianzhi.ui.LocalIcons
 import org.xadfz.xianzhi.ui.LocalSettings
+import org.xadfz.xianzhi.ui.LocalXianzhiColors
 import org.xadfz.xianzhi.ui.OutlinedBackButton
 import org.xadfz.xianzhi.ui.ParagraphBlock
 import org.xadfz.xianzhi.ui.SettingsState
 import org.xadfz.xianzhi.ui.SubtleActionButton
 import org.xadfz.xianzhi.ui.ThemeMode
 import org.xadfz.xianzhi.ui.comfortableSidePadding
+import org.xadfz.xianzhi.util.fileExists
 import org.xadfz.xianzhi.util.ioDispatcher
 
 private val whitespace = Regex("""\s+""")
@@ -135,6 +138,17 @@ fun ReaderScreen(
     var showCollDialog by remember(articleId) { mutableStateOf(false) }
     var showTypographyMenu by remember { mutableStateOf(false) }
 
+    val detailForPopover = data?.detail
+    val glyphSummary = remember(detailForPopover?.id) {
+        detailForPopover?.let {
+            inspectArticleGlyphs(
+                title = it.title,
+                body = it.body,
+                existingMissingFilter = { f -> fileExists(container.missingImagePath(f)) },
+            )
+        }
+    }
+
     BoxWithConstraints(modifier.fillMaxSize()) {
         val isCompact = maxWidth < 600.dp
         val side = comfortableSidePadding(maxContent = 740.dp, min = if (isCompact) 18.dp else 32.dp)
@@ -146,6 +160,8 @@ fun ReaderScreen(
                     bookTitle = data?.detail?.bookTitle ?: "阅读",
                     favorited = favorited,
                     hasArticle = data?.detail != null,
+                    rareCount = glyphSummary?.rareChars?.size ?: 0,
+                    missingCount = glyphSummary?.missingImageFiles?.size ?: 0,
                     sidePadding = if (isCompact) 16.dp else 32.dp,
                     typographyMenuOpen = showTypographyMenu,
                     settings = settings,
@@ -359,6 +375,8 @@ private fun ReaderTopBar(
     bookTitle: String,
     favorited: Boolean,
     hasArticle: Boolean,
+    rareCount: Int,
+    missingCount: Int,
     sidePadding: Dp,
     typographyMenuOpen: Boolean,
     settings: SettingsState,
@@ -426,7 +444,7 @@ private fun ReaderTopBar(
                     containerColor = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
-                    ReaderTypographyPopover(settings)
+                    ReaderTypographyPopover(settings, rareCount, missingCount)
                 }
             }
 
@@ -460,7 +478,11 @@ private fun ReaderTopBar(
 }
 
 @Composable
-private fun ReaderTypographyPopover(settings: SettingsState) {
+private fun ReaderTypographyPopover(
+    settings: SettingsState,
+    rareCount: Int = 0,
+    missingCount: Int = 0,
+) {
     Column(
         Modifier
             .width(276.dp)
@@ -479,7 +501,7 @@ private fun ReaderTypographyPopover(settings: SettingsState) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                MiniChoiceChip("宣纸", settings.themeMode == ThemeMode.LIGHT) {
+                MiniChoiceChip("浅色", settings.themeMode == ThemeMode.LIGHT) {
                     settings.themeMode = ThemeMode.LIGHT
                 }
                 MiniChoiceChip("夜读", settings.themeMode == ThemeMode.DARK) {
@@ -562,6 +584,27 @@ private fun ReaderTypographyPopover(settings: SettingsState) {
                 }
             }
         }
+
+        if (rareCount > 0 || missingCount > 0) {
+            val ext = LocalXianzhiColors.current
+            Surface(
+                shape = MaterialTheme.shapes.extraSmall,
+                color = ext.accentCinnabarContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    buildString {
+                        append("考检：")
+                        if (rareCount > 0) append("含 $rareCount 个扩展生僻字")
+                        if (rareCount > 0 && missingCount > 0) append(" · ")
+                        if (missingCount > 0) append("含 $missingCount 张缺字扫描图")
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ext.accentCinnabar,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                )
+            }
+        }
     }
 }
 
@@ -595,83 +638,6 @@ private fun MiniChoiceChip(
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
         )
     }
-}
-
-@Composable
-private fun AddToCollectionDialog(
-    articleTitle: String,
-    collections: List<Collection>,
-    currentCollectionId: Long?,
-    favorited: Boolean,
-    onDismiss: () -> Unit,
-    onSelect: (Long?) -> Unit,
-    onCreateCollection: (String) -> Unit,
-    onRemove: () -> Unit,
-) {
-    var showNewField by remember { mutableStateOf(false) }
-    var newCollName by remember { mutableStateOf("") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (favorited) "移动到合集" else "添加到合集") },
-        text = {
-            Column {
-                Text(
-                    "「$articleTitle」",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(10.dp))
-                CollectionOptionRow(
-                    name = "未分组",
-                    selected = favorited && currentCollectionId == null,
-                    onClick = { onSelect(null) },
-                )
-                collections.forEach { c ->
-                    CollectionOptionRow(
-                        name = c.name,
-                        selected = favorited && currentCollectionId == c.id,
-                        onClick = { onSelect(c.id) },
-                    )
-                }
-                if (showNewField) {
-                    OutlinedTextField(
-                        value = newCollName,
-                        onValueChange = { newCollName = it },
-                        singleLine = true,
-                        label = { Text("新合集名称") },
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        trailingIcon = {
-                            TextButton(
-                                onClick = {
-                                    if (newCollName.isNotBlank()) {
-                                        onCreateCollection(newCollName.trim())
-                                        newCollName = ""
-                                        showNewField = false
-                                    }
-                                },
-                            ) { Text("创建") }
-                        },
-                    )
-                } else {
-                    CollectionOptionRow(
-                        name = "新建合集",
-                        selected = false,
-                        isAddNew = true,
-                        onClick = { showNewField = true },
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            if (favorited) {
-                TextButton(onClick = onRemove) { Text("取消收藏") }
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
-    )
 }
 
 @Composable

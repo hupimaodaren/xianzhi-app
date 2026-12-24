@@ -71,6 +71,7 @@ fun FavoritesScreen(
     container: AppContainer,
     navigator: AppNavigator,
     modifier: Modifier = Modifier,
+    showHeaderTitle: Boolean = true,
 ) {
     val repo = container.favorites
     val scope = rememberCoroutineScope()
@@ -106,7 +107,11 @@ fun FavoritesScreen(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(start = side, end = side, top = if (isCompact) 18.dp else 28.dp),
+                        .padding(
+                            start = side,
+                            end = side,
+                            top = if (!showHeaderTitle) 14.dp else if (isCompact) 18.dp else 28.dp,
+                        ),
                 ) {
                     Row(
                         Modifier.fillMaxWidth(),
@@ -114,12 +119,14 @@ fun FavoritesScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "我的收藏",
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Spacer(Modifier.width(10.dp))
+                            if (showHeaderTitle) {
+                                Text(
+                                    "我的收藏",
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Spacer(Modifier.width(10.dp))
+                            }
                             CountBadge("${formatCount(favorites.size)} 篇", accent = favorites.isNotEmpty())
                         }
                         Row(

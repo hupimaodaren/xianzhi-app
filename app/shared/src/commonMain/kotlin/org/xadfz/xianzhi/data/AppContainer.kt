@@ -4,6 +4,7 @@ import org.xadfz.xianzhi.db.Queries
 import org.xadfz.xianzhi.db.openReadOnlyDatabase
 import org.xadfz.xianzhi.favorites.FavoritesRepository
 import org.xadfz.xianzhi.history.HistoryRepository
+import org.xadfz.xianzhi.notes.NotesRepository
 import org.xadfz.xianzhi.search.SearchSession
 import org.xadfz.xianzhi.settings.SearchHistory
 import org.xadfz.xianzhi.settings.SettingsStore
@@ -25,6 +26,7 @@ class AppContainer(
     val searchHistory = SearchHistory(settings)
     val favorites = FavoritesRepository()
     val history = HistoryRepository()
+    val notes = NotesRepository()
     val searchSession = SearchSession()
 
     val isImageEdition: Boolean get() = contentImgDir != null
@@ -37,5 +39,6 @@ class AppContainer(
         db.close()
         favorites.close()
         history.close()
+        notes.close()
     }
 }

@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.Density
 import org.xadfz.xianzhi.data.AppContainer
 import org.xadfz.xianzhi.data.DesktopDataDeployer
 import org.xadfz.xianzhi.settings.SettingsKeys
+import org.xadfz.xianzhi.ui.ThemeMode
 import org.xadfz.xianzhi.ui.XianzhiApp
 import java.io.File
 
@@ -25,27 +26,21 @@ private data class Shot(
     val cat: String? = null,
     val book: String? = null,
     val article: Long? = null,
+    val highlight: String? = null,
     val query: String = "",
     val history: Boolean = false,
+    val theme: ThemeMode = ThemeMode.LIGHT,
+    val width: Int = 1280,
+    val height: Int = 800,
 )
 
 fun main() {
     val outDir = File(System.getProperty("shots.out") ?: "build/screenshots").apply { mkdirs() }
-    val width = System.getProperty("shots.width")?.toIntOrNull() ?: 1264
-    val height = System.getProperty("shots.height")?.toIntOrNull() ?: 792
+    val widthOverride = System.getProperty("shots.width")?.toIntOrNull()
+    val heightOverride = System.getProperty("shots.height")?.toIntOrNull()
     val only = System.getProperty("shots.only").orEmpty()
 
-    // 离屏渲染没有系统主题信息，isSystemInDarkTheme() 恒为 true；
-    // 截图固定用浅色宣纸主题（与产品主视觉一致），保证前后对比基线稳定。
-    val themeMode = when (System.getProperty("shots.theme").orEmpty()) {
-        "dark" -> org.xadfz.xianzhi.ui.ThemeMode.DARK
-        "system" -> null
-        else -> org.xadfz.xianzhi.ui.ThemeMode.LIGHT
-    }
     val store = org.xadfz.xianzhi.settings.createSettingsStore()
-    if (themeMode != null) {
-        store.putInt(SettingsKeys.THEME_MODE, themeMode.value)
-    }
     System.getProperty("shots.fontSize")?.toIntOrNull()?.let {
         store.putInt(SettingsKeys.FONT_SIZE, it)
     }
@@ -57,58 +52,33 @@ fun main() {
     val categories = container.queries.categories()
     val firstCat = categories.firstOrNull()?.name
     val firstBook = categories.firstOrNull()?.books?.firstOrNull()
-    // 阅读页选一篇「像书页」的文章做样张：正文是成段散文（不是表格排版），
-    // 并恰好带一张整段配图，长度约一到两屏。逐条打分挑最像正式志书正文的一篇，
-    // 避免截到封面、目录或表格页。
-    // 允许用 -Pshots.article=<篇目 id> 指定样张，便于复现某张固定截图
-    // 前置页（封面、序、凡例、目录等）版式特殊，不适合当正文样张
-    val frontMatter = setOf(
-        "封面", "扉页", "书名页", "版权页", "凡例", "序", "序一", "序二", "序三",
-        "目录", "编后记", "后记", "说明", "出版说明", "编纂说明", "本卷编辑说明",
-    )
-    val richArticle = System.getProperty("shots.article")?.toLongOrNull() ?: run {
-        val imageMarker = "⟦img:"
-        val books = container.queries.booksOfCategory(firstCat.orEmpty())
-        var bestId: Long? = null
-        var bestScore = Int.MIN_VALUE
-        var longest: Pair<Long, Int>? = null
-        for (b in books) {
-            for (a in container.queries.articlesOfBook(b.id).take(80)) {
-                if (a.title.trim().replace("　", "") in frontMatter) continue
-                val body = container.queries.articleDetail(a.id)?.body.orEmpty()
-                if (body.isBlank()) continue
-                val cur = longest
-                if (cur == null || body.length > cur.second) longest = a.id to body.length
-                if (body.length !in 600..1600) continue
-                val paragraphs = body.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
-                // 表格页由大量短行（单元、框线）构成，正文页几乎每行都是成段长句
-                val shortLines = paragraphs.count { it.length < 25 }
-                if (shortLines > 2) continue
-                val prose = paragraphs.count { it.length > 60 && !it.contains(imageMarker) }
-                val soleImage = paragraphs.count { it.startsWith(imageMarker) && it.indexOf(imageMarker, 3) < 0 }
-                if (prose < 4) continue
-                val score = prose * 10 + (if (soleImage == 1) 60 else 0) - kotlin.math.abs(body.length - 1200) / 50
-                if (score > bestScore) { bestScore = score; bestId = a.id }
-            }
-        }
-        bestId ?: longest?.first
-    }
+
+    // 挑选一篇带「𰛴」等生僻字的文章做考检展示；缺省退回第一篇正文
+    val rareArticleId = System.getProperty("shots.article")?.toLongOrNull()
+        ?: container.queries.search("𰛴河", limit = 1).firstOrNull()?.id
+        ?: 22175L
+    // 已知含 missing_chars 缺字图的文章 #2480
+    val missingArticleId = 2480L
 
     val shots = listOf(
-        Shot("books"),
-        Shot("booklist", cat = firstCat),
-        Shot("toc", cat = firstCat, book = firstBook?.id),
-        Shot("search", tab = 1, query = "关中书院"),
-        Shot("favorites", tab = 2),
-        Shot("history", tab = 3, history = true),
+        Shot("workbench", tab = 0, article = rareArticleId, highlight = "𰛴河"),
+        Shot("workbench_search", tab = 1, article = rareArticleId, highlight = "关中书院", query = "关中书院"),
+        Shot("workbench_missing", tab = 0, article = missingArticleId),
+        Shot("workbench_dark", tab = 0, article = rareArticleId, highlight = "𰛴河", theme = ThemeMode.DARK),
+        Shot("catalog", tab = 0, cat = firstCat),
+        Shot("toc", tab = 0, cat = firstCat, book = firstBook?.id),
+        Shot("library", tab = 2),
         Shot("settings", tab = 3),
-        Shot("reader", tab = 0, cat = firstCat, book = firstBook?.id, article = richArticle),
+        Shot("mobile_reader", tab = 0, article = rareArticleId, highlight = "𰛴河", width = 390, height = 844),
     ).filter { only.isBlank() || it.name == only }
 
     for (s in shots) {
         val started = System.currentTimeMillis()
+        store.putInt(SettingsKeys.THEME_MODE, s.theme.value)
         val file = File(outDir, s.name + ".png")
-        renderTo(container, s, firstBook?.title.orEmpty(), width, height, file)
+        val w = widthOverride ?: s.width
+        val h = heightOverride ?: s.height
+        renderTo(container, s, firstBook?.title.orEmpty(), w, h, file)
         println("已写出 " + file.absolutePath + " （" + (System.currentTimeMillis() - started) + "ms）")
     }
 }
@@ -122,6 +92,10 @@ private fun renderTo(
     height: Int,
     out: File,
 ) {
+    // 每张独立截图清空会话结果，避免上一张检索残留干扰下一张
+    if (s.query.isBlank()) {
+        container.searchSession.clear()
+    }
     val content: @Composable () -> Unit = {
         XianzhiApp(
             container = container,
@@ -130,6 +104,7 @@ private fun renderTo(
             initialBookId = s.book,
             initialBookTitle = bookTitle,
             initialArticleId = s.article,
+            initialHighlight = s.highlight,
             initialQuery = s.query,
             initialHistory = s.history,
         )
@@ -141,12 +116,11 @@ private fun renderTo(
         content = content,
     )
     try {
-        // 数据查询走 IO 线程：多渲染若干帧，检索页额外留足并发扫描时间
-        val frames = if (s.query.isNotBlank()) 40 else 20
+        val frames = if (s.query.isNotBlank()) 42 else 22
         var last: org.jetbrains.skia.Image? = null
         repeat(frames) {
             last = scene.render(System.nanoTime())
-            Thread.sleep(60)
+            Thread.sleep(55)
         }
         out.writeBytes(
             last!!.encodeToData(org.jetbrains.skia.EncodedImageFormat.PNG)!!.bytes,

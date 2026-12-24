@@ -160,7 +160,7 @@ fun MainNavBar(
     }
 }
 
-/** 宽屏（桌面/平板）88dp 固定左侧栏：顶部朱砂「志」印章 + 四项常驻入口 */
+/** 宽屏（平板窄窗）88dp 固定左侧栏：顶部墨青蓝「志」徽标 + 四项常驻入口 */
 @Composable
 fun MainNavRail(
     selectedIndex: Int,
@@ -183,11 +183,16 @@ fun MainNavRail(
         Column(
             modifier = Modifier
                 .width(88.dp)
-                .padding(top = 24.dp, bottom = 16.dp),
+                .padding(top = 20.dp, bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            SealBadge(text = "志", size = 40.dp, solid = true)
-            Spacer(Modifier.height(24.dp))
+            Icon(
+                imageVector = LocalIcons.AccountBalance,
+                contentDescription = "西安志",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(28.dp),
+            )
+            Spacer(Modifier.height(22.dp))
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
