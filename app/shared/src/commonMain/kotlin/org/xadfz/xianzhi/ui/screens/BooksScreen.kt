@@ -292,8 +292,8 @@ private fun BooksMasthead(
                 CorpusStatsPill(catCount, bookCount, articleCount)
             }
         }
-        Spacer(Modifier.height(16.dp))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(Modifier.height(14.dp))
+        HorizontalDivider(thickness = 2.dp, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -304,23 +304,16 @@ private fun CorpusStatsPill(
     articleCount: Int,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    Row(
+        modifier = modifier.padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceEvenly,
-        ) {
-            StatUnit(formatCount(catCount), "类目", highlight = false)
-            StatDivider()
-            StatUnit(formatCount(bookCount), "部书", highlight = false)
-            StatDivider()
-            StatUnit(formatCount(articleCount), "篇目", highlight = true)
-        }
+        StatUnit(formatCount(catCount), "类目", highlight = false)
+        StatDivider()
+        StatUnit(formatCount(bookCount), "部书", highlight = false)
+        StatDivider()
+        StatUnit(formatCount(articleCount), "篇目", highlight = true)
     }
 }
 
@@ -360,60 +353,68 @@ private fun QuickSearchBar(
     isCompact: Boolean,
     onSubmit: () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(percent = 50),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    Row(
+        modifier = Modifier.fillMaxWidth().height(42.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Surface(
+            modifier = Modifier.weight(1f).fillMaxSize(),
+            shape = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         ) {
-            Icon(
-                Icons.Filled.Search,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.width(10.dp))
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                if (value.isEmpty()) {
-                    Text(
-                        if (isCompact) "检索 ${formatCount(articleCount)} 篇志书文献"
-                        else "全库检索 ${formatCount(articleCount)} 篇志书文献（如：关中书院、大雁塔）",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Filled.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (value.isEmpty()) {
+                        Text(
+                            if (isCompact) "检索 ${formatCount(articleCount)} 篇志书文献"
+                            else "全库检索 ${formatCount(articleCount)} 篇志书文献（如：关中书院、大雁塔）",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    BasicTextField(
+                        value = value,
+                        onValueChange = onValueChange,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
-                )
             }
-            Spacer(Modifier.width(8.dp))
-            Surface(
-                onClick = onSubmit,
-                shape = RoundedCornerShape(percent = 50),
-                color = MaterialTheme.colorScheme.primary,
+        }
+        Surface(
+            onClick = onSubmit,
+            modifier = Modifier.height(42.dp),
+            shape = RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp),
+            color = MaterialTheme.colorScheme.primary,
+        ) {
+            Box(
+                modifier = Modifier.padding(horizontal = 24.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
                     "检索",
                     style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 )
             }
         }
@@ -427,48 +428,56 @@ private fun RegionFilterTabs(
     selectedRegion: String?,
     onSelect: (String?) -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RegionPill(
-            label = "全部 ($totalCats)",
-            selected = selectedRegion == null,
-            onClick = { onSelect(null) },
-        )
-        groups.forEach { (title, items) ->
-            val books = items.sumOf { it.books.size }
-            RegionPill(
-                label = "$title (${books}部)",
-                selected = selectedRegion == title,
-                onClick = { onSelect(title) },
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RegionUnderlineTab(
+                label = "全部 ($totalCats)",
+                selected = selectedRegion == null,
+                onClick = { onSelect(null) },
             )
+            groups.forEach { (title, items) ->
+                val books = items.sumOf { it.books.size }
+                RegionUnderlineTab(
+                    label = "$title (${books}部)",
+                    selected = selectedRegion == title,
+                    onClick = { onSelect(title) },
+                )
+            }
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
 @Composable
-private fun RegionPill(label: String, selected: Boolean, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(percent = 50),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            1.dp,
-            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-            else MaterialTheme.colorScheme.outlineVariant,
-        ),
+private fun RegionUnderlineTab(label: String, selected: Boolean, onClick: () -> Unit) {
+    val activeColor = MaterialTheme.colorScheme.primary
+    Column(
+        modifier = Modifier
+            .clickable(onClick = onClick)
+            .drawBehind {
+                if (selected) {
+                    val stroke = 2.dp.toPx()
+                    drawRect(
+                        color = activeColor,
+                        topLeft = Offset(0f, size.height - stroke),
+                        size = Size(size.width, stroke),
+                    )
+                }
+            }
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             label,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-            else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            color = if (selected) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -507,7 +516,7 @@ private fun CategoryGridCard(
     Surface(
         onClick = onClick,
         modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
+        shape = MaterialTheme.shapes.small,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {

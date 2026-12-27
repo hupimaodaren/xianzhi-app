@@ -62,33 +62,34 @@ fun sealGlyph(source: String): String {
     return source.trim().take(1)
 }
 
-/** 印章式徽标：朱砂或淡朱砂圆角方内衬线汉字 */
+/** 期刊印章徽标：实框墨线白底（报头）或淡靛蓝底圆角方内衬线汉字 */
 @Composable
 fun SealBadge(
     text: String,
     modifier: Modifier = Modifier,
     size: Dp = 38.dp,
     solid: Boolean = false,
-    container: Color = if (solid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
-    content: Color = if (solid) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
+    container: Color = if (solid) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.primaryContainer,
+    content: Color = if (solid) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimaryContainer,
 ) {
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(RoundedCornerShape(6.dp))
-            .background(container),
-        contentAlignment = Alignment.Center,
+    Surface(
+        modifier = modifier.size(size),
+        shape = RoundedCornerShape(4.dp),
+        color = container,
+        border = if (solid) BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface) else null,
     ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = content,
-        )
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = content,
+            )
+        }
     }
 }
 
-/** 计数标签：淡底胶囊 + 等宽数字，承载「N 部」「N 篇」类统计信息 */
+/** 计数标签：淡底利落角标 + 等宽数字，承载「N 部」「N 篇」类统计信息 */
 @Composable
 fun CountBadge(
     text: String,
@@ -99,9 +100,9 @@ fun CountBadge(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(percent = 50))
+            .clip(RoundedCornerShape(4.dp))
             .background(container)
-            .padding(horizontal = 10.dp, vertical = 3.dp),
+            .padding(horizontal = 8.dp, vertical = 3.dp),
     ) {
         Text(
             text,
@@ -111,7 +112,7 @@ fun CountBadge(
     }
 }
 
-/** 分组小标题：左侧朱砂竖线 + 右侧标题文字 */
+/** 分组小标题：左侧牛津靛蓝竖线 + 右侧标题文字 */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
@@ -263,7 +264,7 @@ fun CollectionOptionRow(
     }
 }
 
-/** 主题自适应关键词高亮（浅色藤黄宣纸底 / 深色琥珀夜读底，全站统一复用） */
+/** 主题自适应关键词高亮（浅色靛蓝淡底 / 深色深蓝夜读底，全站统一复用） */
 fun AnnotatedString.Builder.appendHighlightedText(
     text: String,
     keyword: String?,

@@ -479,7 +479,7 @@ private fun ReaderTypographyPopover(settings: SettingsState) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                MiniChoiceChip("宣纸", settings.themeMode == ThemeMode.LIGHT) {
+                MiniChoiceChip("浅色", settings.themeMode == ThemeMode.LIGHT) {
                     settings.themeMode = ThemeMode.LIGHT
                 }
                 MiniChoiceChip("夜读", settings.themeMode == ThemeMode.DARK) {

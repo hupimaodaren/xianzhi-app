@@ -1,5 +1,6 @@
 package org.xadfz.xianzhi.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -51,9 +52,71 @@ enum class MainDest(val title: String, val icon: ImageVector, val cd: String) {
     SETTINGS("设置", Icons.Filled.Settings, "设置"),
 }
 
-private val IndicatorShape = RoundedCornerShape(percent = 50)
+private val IndicatorShape = RoundedCornerShape(4.dp)
 
-/** 单个常驻导航入口：克制 120ms 状态切换 + 朱砂淡底胶囊指示 */
+/** 侧栏单个常驻导航入口：Option 3 期刊风白底细框激活态 + 牛津靛蓝图标/文字 */
+@Composable
+private fun RailNavItem(
+    dest: MainDest,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, tween(120))
+    val tint by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.onSurfaceVariant,
+        tween(120),
+    )
+    val bg by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
+        tween(120),
+    )
+    val border by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.outline else Color.Transparent,
+        tween(120),
+    )
+
+    Surface(
+        modifier = modifier
+            .scale(scale)
+            .semantics { contentDescription = dest.cd }
+            .selectable(
+                selected = selected,
+                role = Role.Tab,
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            ),
+        shape = IndicatorShape,
+        color = bg,
+        border = if (selected) BorderStroke(1.dp, border) else null,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = dest.icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = dest.title,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = tint,
+            )
+        }
+    }
+}
+
+/** 手机底栏单个常驻导航入口：利落 4dp 圆角 + 靛蓝淡底指示 */
 @Composable
 private fun NavItem(
     dest: MainDest,
@@ -65,7 +128,7 @@ private fun NavItem(
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.94f else 1f, tween(120))
     val iconTint by animateColorAsState(
-        if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+        if (selected) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.onSurfaceVariant,
         tween(120),
     )
@@ -97,7 +160,7 @@ private fun NavItem(
         Box(
             modifier = Modifier
                 .width(56.dp)
-                .height(32.dp)
+                .height(30.dp)
                 .clip(IndicatorShape)
                 .drawBehind { drawRect(indicator) },
             contentAlignment = Alignment.Center,
@@ -119,14 +182,14 @@ private fun NavItem(
     }
 }
 
-/** 手机竖屏常驻底栏：采用浅宣色阶 + 顶部 1dp 细线，无厚重阴影 */
+/** 手机竖屏常驻底栏：采用期刊侧栏底色 + 顶部 1dp 细线，无厚重阴影 */
 @Composable
 fun MainNavBar(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val hairline = MaterialTheme.colorScheme.outlineVariant
+    val hairline = MaterialTheme.colorScheme.outline
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -160,14 +223,14 @@ fun MainNavBar(
     }
 }
 
-/** 宽屏（桌面/平板）88dp 固定左侧栏：顶部朱砂「志」印章 + 四项常驻入口 */
+/** 宽屏（桌面/平板）84dp 固定左侧栏：顶部墨线方框「志」徽标 + 四项常驻入口 */
 @Composable
 fun MainNavRail(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val hairline = MaterialTheme.colorScheme.outlineVariant
+    val hairline = MaterialTheme.colorScheme.outline
     Surface(
         modifier = modifier.drawBehind {
             drawRect(
@@ -182,8 +245,8 @@ fun MainNavRail(
     ) {
         Column(
             modifier = Modifier
-                .width(88.dp)
-                .padding(top = 24.dp, bottom = 16.dp),
+                .width(84.dp)
+                .padding(top = 20.dp, bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             SealBadge(text = "志", size = 40.dp, solid = true)
@@ -191,10 +254,10 @@ fun MainNavRail(
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 MainDest.entries.forEachIndexed { i, dest ->
-                    NavItem(
+                    RailNavItem(
                         dest = dest,
                         selected = selectedIndex == i,
                         onClick = { onSelect(i) },

@@ -199,12 +199,12 @@ fun FavoritesScreen(
                             val selected = selectedId == f.id
                             Surface(
                                 onClick = { selectedId = f.id },
-                                shape = RoundedCornerShape(percent = 50),
+                                shape = RoundedCornerShape(4.dp),
                                 color = if (selected) MaterialTheme.colorScheme.primaryContainer
                                 else MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(
                                     1.dp,
-                                    if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                                    if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
                                     else MaterialTheme.colorScheme.outlineVariant,
                                 ),
                             ) {
@@ -214,7 +214,7 @@ fun FavoritesScreen(
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                     color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
                                     else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                                 )
                             }
                         }

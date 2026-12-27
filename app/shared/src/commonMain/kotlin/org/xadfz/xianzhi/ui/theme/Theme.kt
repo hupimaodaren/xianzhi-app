@@ -21,10 +21,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * 视觉体系（源自 Stitch DESIGN.md）：宣纸 · 墨 · 朱砂
- * - 浅色（宣纸）：暖白宣纸底 (#FBF8F1)、卡片纯宣 (#FFFDF9)、松烟墨正文 (#1E1B18)、克制朱砂 (#8F241D)
- * - 深色（夜读）：暖调近墨底 (#171614)、浅墨卡片 (#24221E)、柔白正文 (#EAE4D9)、降饱和朱砂 (#E57A70)
- * - 强调层级靠纸色阶与 1dp 细线建立，避免厚重阴影与噪点控件
+ * 视觉体系（源自 Stitch Option 3）：学术期刊编辑风 · 雪花白 · 墨 · 牛津靛蓝
+ * - 浅色（期刊）：冷调雪花白底 (#F5F6F8)、左侧栏 (#ECEEF2)、纯白卡片 (#FFFFFF)、炭墨正文 (#18181B)、牛津靛蓝 (#1E3A8A)
+ * - 深色（档案）：深石板底 (#0F1115)、深色侧栏 (#161920)、微抬卡片 (#1B1F27)、柔白正文 (#E4E4E7)、柔和靛蓝 (#818CF8)
+ * - 强调层级靠双线报头、1dp 极细分割线与利落小圆角（4dp/6dp）建立，无厚重阴影
  */
 
 @Immutable
@@ -35,15 +35,15 @@ data class XianzhiExtendedColors(
 )
 
 private val LightExtendedColors = XianzhiExtendedColors(
-    highlightBackground = Color(0xFFFCEFC7),
-    onHighlight = Color(0xFF2B1E08),
-    railBackground = Color(0xFFF6F1E6),
+    highlightBackground = Color(0xFFDBEAFE),
+    onHighlight = Color(0xFF1E3A8A),
+    railBackground = Color(0xFFECEEF2),
 )
 
 private val DarkExtendedColors = XianzhiExtendedColors(
-    highlightBackground = Color(0xFF4A3B14),
-    onHighlight = Color(0xFFF9E8B2),
-    railBackground = Color(0xFF1D1B18),
+    highlightBackground = Color(0xFF1E3A5F),
+    onHighlight = Color(0xFFE0E7FF),
+    railBackground = Color(0xFF161920),
 )
 
 val LocalXianzhiColors = staticCompositionLocalOf { LightExtendedColors }
@@ -51,58 +51,58 @@ val LocalXianzhiColors = staticCompositionLocalOf { LightExtendedColors }
 /** 当前生效的正文/内容字体：开启全字库时为内置 Noto Sans SC + Plangothic，关闭时为系统默认无衬线 */
 val LocalBodyFontFamily = staticCompositionLocalOf<FontFamily> { FontFamily.SansSerif }
 
-// ---------- 浅色：宣纸 ----------
+// ---------- 浅色：学术期刊（Alabaster & Oxford Indigo） ----------
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF8F241D),
+    primary = Color(0xFF1E3A8A),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFF9E4E1),
-    onPrimaryContainer = Color(0xFF6B1610),
-    secondary = Color(0xFF665B4E),
+    primaryContainer = Color(0xFFEEF2FF),
+    onPrimaryContainer = Color(0xFF1E3A8A),
+    secondary = Color(0xFF475569),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFECE4D7),
-    onSecondaryContainer = Color(0xFF3D352C),
-    background = Color(0xFFFBF8F1),
-    onBackground = Color(0xFF1E1B18),
-    surface = Color(0xFFFFFDF9),
-    onSurface = Color(0xFF1E1B18),
-    surfaceVariant = Color(0xFFEFE8DA),
-    onSurfaceVariant = Color(0xFF5C554B),
-    surfaceContainerLowest = Color(0xFFFFFDF9),
-    surfaceContainerLow = Color(0xFFF6F1E6),
-    surfaceContainer = Color(0xFFEFE8DA),
-    surfaceContainerHigh = Color(0xFFE7DFCE),
-    surfaceContainerHighest = Color(0xFFDFD5C2),
-    outline = Color(0xFF8C8376),
-    outlineVariant = Color(0xFFDDD4C4),
-    error = Color(0xFFB3261E),
+    secondaryContainer = Color(0xFFE2E8F0),
+    onSecondaryContainer = Color(0xFF1E293B),
+    background = Color(0xFFF5F6F8),
+    onBackground = Color(0xFF18181B),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF18181B),
+    surfaceVariant = Color(0xFFECEEF2),
+    onSurfaceVariant = Color(0xFF52525B),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF1F3F6),
+    surfaceContainer = Color(0xFFECEEF2),
+    surfaceContainerHigh = Color(0xFFE4E7EC),
+    surfaceContainerHighest = Color(0xFFD8DCE3),
+    outline = Color(0xFFD4D4D8),
+    outlineVariant = Color(0xFFE4E4E7),
+    error = Color(0xFFB91C1C),
     onError = Color(0xFFFFFFFF),
 )
 
-// ---------- 深色：夜读 ----------
+// ---------- 深色：深色档案夜读 ----------
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFE57A70),
-    onPrimary = Color(0xFF3B0A07),
-    primaryContainer = Color(0xFF5C1813),
-    onPrimaryContainer = Color(0xFFFFDAD5),
-    secondary = Color(0xFFC9BEB0),
-    onSecondary = Color(0xFF332C24),
-    secondaryContainer = Color(0xFF403930),
-    onSecondaryContainer = Color(0xFFEAE4D9),
-    background = Color(0xFF171614),
-    onBackground = Color(0xFFEAE4D9),
-    surface = Color(0xFF24221E),
-    onSurface = Color(0xFFEAE4D9),
-    surfaceVariant = Color(0xFF2D2A25),
-    onSurfaceVariant = Color(0xFFA8A095),
-    surfaceContainerLowest = Color(0xFF12110F),
-    surfaceContainerLow = Color(0xFF1D1B18),
-    surfaceContainer = Color(0xFF24221E),
-    surfaceContainerHigh = Color(0xFF2D2A25),
-    surfaceContainerHighest = Color(0xFF37332D),
-    outline = Color(0xFF7A7267),
-    outlineVariant = Color(0xFF33302B),
-    error = Color(0xFFF2B8B5),
-    onError = Color(0xFF601410),
+    primary = Color(0xFF818CF8),
+    onPrimary = Color(0xFF0F172A),
+    primaryContainer = Color(0xFF1E2A4A),
+    onPrimaryContainer = Color(0xFFC7D2FE),
+    secondary = Color(0xFF94A3B8),
+    onSecondary = Color(0xFF0F172A),
+    secondaryContainer = Color(0xFF262C38),
+    onSecondaryContainer = Color(0xFFE2E8F0),
+    background = Color(0xFF0F1115),
+    onBackground = Color(0xFFE4E4E7),
+    surface = Color(0xFF1B1F27),
+    onSurface = Color(0xFFE4E4E7),
+    surfaceVariant = Color(0xFF20252F),
+    onSurfaceVariant = Color(0xFFA1A1AA),
+    surfaceContainerLowest = Color(0xFF0B0D11),
+    surfaceContainerLow = Color(0xFF161920),
+    surfaceContainer = Color(0xFF20252F),
+    surfaceContainerHigh = Color(0xFF272D38),
+    surfaceContainerHighest = Color(0xFF313846),
+    outline = Color(0xFF3F4552),
+    outlineVariant = Color(0xFF2A2F3A),
+    error = Color(0xFFF87171),
+    onError = Color(0xFF450A0A),
 )
 
 private val Serif = FontFamily.Serif
@@ -135,11 +135,11 @@ private fun buildTypography(bodyFont: FontFamily, headingFont: FontFamily): Typo
 )
 
 private val XianzhiShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(24.dp),
+    extraSmall = RoundedCornerShape(2.dp),
+    small = RoundedCornerShape(4.dp),
+    medium = RoundedCornerShape(6.dp),
+    large = RoundedCornerShape(8.dp),
+    extraLarge = RoundedCornerShape(12.dp),
 )
 
 @Composable
