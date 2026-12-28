@@ -24,6 +24,8 @@ object SettingsKeys {
     const val SEARCH_HISTORY = "search_history"
     const val SEARCH_SOFT_LIMIT = "search_soft_limit"  // 100..5000，默认 500
     const val SEARCH_HARD_LIMIT = "search_hard_limit"  // soft..50000，默认 2000
+    const val MCP_ENABLED = "mcp_enabled"              // 0 关闭（默认）/ 1 开启
+    const val MCP_PORT = "mcp_port"                    // 1024..65535，默认 8765
 
     fun readerIndex(articleId: Long) = "reader:idx:$articleId"
     fun readerOffset(articleId: Long) = "reader:off:$articleId"

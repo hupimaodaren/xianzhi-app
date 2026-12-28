@@ -45,7 +45,7 @@ compose.desktop {
             // （macOS 只发布文字版 DMG，图文版体积过大且 mac 用户可用 Windows 版数据）
             val edition = (project.findProperty("winEdition") as String?) ?: "text"
             // 应用版本（需与 AppInfo.APP_VERSION、androidApp 的 versionName 一致）
-            val appVersion = "0.9.0"
+            val appVersion = "0.10.0"
             packageName = if (edition == "image") "xianzhi-img" else "xianzhi"
             packageVersion = appVersion
             // 注意：jpackage 参数文件按平台 ANSI 编码读取，中文 vendor/menuGroup 会报
@@ -55,7 +55,7 @@ compose.desktop {
             // 内置数据（db/缺字图/配图）：打包前由发布脚本按版本放入 build/app-resources/data
             appResourcesRootDir.set(layout.buildDirectory.dir("app-resources"))
             // sqlite-jdbc 为非模块 jar，jdeps 无法自动识别其 JDK 模块依赖，显式补齐
-            modules("java.sql", "java.naming", "java.management", "jdk.unsupported")
+            modules("java.sql", "java.naming", "java.management", "jdk.unsupported", "jdk.httpserver")
             // macOS 的 Dmg 打包不接受 0.x 版本号：jpackage 与 Compose 插件在校验 app-version 与
             // dmg 版本时都要求 MAJOR > 0（dmgPackageVersion 也不能写 0.6.0）。macOS 的 bundle 与
             // DMG 因此统一用 1.0.0，发布时由 CI 把 DMG 重命名为 xianzhi-<VER>-macos-<arch>.dmg。

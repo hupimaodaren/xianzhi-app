@@ -4,6 +4,7 @@ import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import org.xadfz.xianzhi.mcp.McpDefaults
 import org.xadfz.xianzhi.settings.SettingsKeys
 import org.xadfz.xianzhi.settings.SettingsStore
 
@@ -81,6 +82,29 @@ class SettingsState(private val store: SettingsStore) {
             if (v == _searchHardLimit.intValue) return
             _searchHardLimit.intValue = v
             store.putInt(SettingsKeys.SEARCH_HARD_LIMIT, v)
+        }
+
+    // 内置 MCP 服务：仅桌面端生效，默认关闭，开启后自动在回环地址启动
+    private val _mcpEnabled = mutableStateOf(store.getInt(SettingsKeys.MCP_ENABLED, 0) != 0)
+    var mcpEnabled: Boolean
+        get() = _mcpEnabled.value
+        set(value) {
+            if (value == _mcpEnabled.value) return
+            _mcpEnabled.value = value
+            store.putInt(SettingsKeys.MCP_ENABLED, if (value) 1 else 0)
+        }
+
+    private val _mcpPort = mutableIntStateOf(
+        store.getInt(SettingsKeys.MCP_PORT, McpDefaults.DEFAULT_PORT)
+            .coerceIn(McpDefaults.MIN_PORT, McpDefaults.MAX_PORT),
+    )
+    var mcpPort: Int
+        get() = _mcpPort.intValue
+        set(value) {
+            val v = value.coerceIn(McpDefaults.MIN_PORT, McpDefaults.MAX_PORT)
+            if (v == _mcpPort.intValue) return
+            _mcpPort.intValue = v
+            store.putInt(SettingsKeys.MCP_PORT, v)
         }
 
     companion object {

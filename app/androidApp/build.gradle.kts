@@ -47,8 +47,8 @@ android {
         applicationId = "org.xadfz.xianzhi"
         minSdk = 24
         targetSdk = 34
-        versionCode = 13
-        versionName = "0.9.0"
+        versionCode = 14
+        versionName = "0.10.0"
     }
 
     signingConfigs {

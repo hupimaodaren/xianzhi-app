@@ -24,12 +24,20 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +49,9 @@ import kotlinx.coroutines.withContext
 import org.xadfz.xianzhi.AppInfo
 import org.xadfz.xianzhi.data.AppContainer
 import org.xadfz.xianzhi.history.HistoryEntry
+import org.xadfz.xianzhi.mcp.McpDefaults
+import org.xadfz.xianzhi.mcp.McpProtocol
+import org.xadfz.xianzhi.mcp.McpServerState
 import org.xadfz.xianzhi.ui.AppNavigator
 import org.xadfz.xianzhi.ui.LocalBodyFontFamily
 import org.xadfz.xianzhi.ui.LocalIcons
@@ -135,6 +146,26 @@ fun SettingsScreen(
                         ThemeSettingsCard(settings, Modifier.weight(1f).fillMaxHeight())
                         SearchThresholdCard(settings, Modifier.weight(1f).fillMaxHeight())
                     }
+                }
+
+                // 2.5 内置 MCP 服务（仅桌面端显示）
+                val mcpState by container.mcp.state.collectAsState()
+                if (mcpState.supported) {
+                    McpSettingsCard(
+                        state = mcpState,
+                        settings = settings,
+                        onToggle = { enabled ->
+                            settings.mcpEnabled = enabled
+                            if (enabled) container.mcp.start(settings.mcpPort)
+                            else container.mcp.stop()
+                        },
+                        onSelectPort = { port ->
+                            settings.mcpPort = port
+                            if (settings.mcpEnabled || mcpState.running) {
+                                container.mcp.start(port)
+                            }
+                        },
+                    )
                 }
 
                 // 3. 最近阅读与收藏入口组
@@ -602,6 +633,195 @@ private fun AboutCard(stats: Pair<Int, Int>?) {
                 "版权声明：正文及配图著作权归西安市地方志办公室及各编纂单位所有，仅供个人学习研究使用，转载请注明出处。软件代码以 MIT 协议开源；内置全字库字体基于 Noto Sans SC 与 Plangothic（SIL OFL 1.1）。",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.outline,
+            )
+        }
+    }
+}
+
+@Composable
+private fun McpSettingsCard(
+    state: McpServerState,
+    settings: SettingsState,
+    onToggle: (Boolean) -> Unit,
+    onSelectPort: (Int) -> Unit,
+) {
+    val clipboard = LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            kotlinx.coroutines.delay(1600)
+            copied = false
+        }
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            "MCP 服务",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = if (state.running) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainer,
+                            border = if (state.running) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                            else null,
+                        ) {
+                            Text(
+                                if (state.running) "运行中" else "未启动",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (state.running) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    Text(
+                        "在本机回环地址开放只读 MCP 接口，供 Claude / Cursor / Antigravity 等 Agent 直接检索地方志",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Switch(
+                    checked = settings.mcpEnabled,
+                    onCheckedChange = onToggle,
+                )
+            }
+
+            if (state.error != null) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.08f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.3f)),
+                ) {
+                    Text(
+                        state.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            // 端口档位 + 实时端点与调用次数
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        "监听端口",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    listOf(8765, 8766, 9000).forEach { p ->
+                        val active = settings.mcpPort == p
+                        Surface(
+                            onClick = { onSelectPort(p) },
+                            shape = MaterialTheme.shapes.small,
+                            color = if (active) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                1.dp,
+                                if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                else MaterialTheme.colorScheme.outlineVariant,
+                            ),
+                        ) {
+                            Text(
+                                p.toString(),
+                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (active) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+                Text(
+                    "已响应 ${formatCount(state.requestCount.toInt())} 次查询",
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            // 端点地址与一键复制配置
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        "POST ${state.endpoint}",
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Surface(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(McpDefaults.configSnippet(settings.mcpPort)))
+                            copied = true
+                        },
+                        shape = MaterialTheme.shapes.small,
+                        color = if (copied) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (copied) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                            else MaterialTheme.colorScheme.outline,
+                        ),
+                    ) {
+                        Text(
+                            if (copied) "已复制配置" else "复制配置 JSON",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = if (copied) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+
+            Text(
+                "开放工具：${McpProtocol.TOOL_NAMES.joinToString(" · ")}",
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

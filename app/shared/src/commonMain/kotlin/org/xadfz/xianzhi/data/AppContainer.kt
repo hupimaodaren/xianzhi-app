@@ -4,8 +4,11 @@ import org.xadfz.xianzhi.db.Queries
 import org.xadfz.xianzhi.db.openReadOnlyDatabase
 import org.xadfz.xianzhi.favorites.FavoritesRepository
 import org.xadfz.xianzhi.history.HistoryRepository
+import org.xadfz.xianzhi.mcp.McpDefaults
+import org.xadfz.xianzhi.mcp.McpServer
 import org.xadfz.xianzhi.search.SearchSession
 import org.xadfz.xianzhi.settings.SearchHistory
+import org.xadfz.xianzhi.settings.SettingsKeys
 import org.xadfz.xianzhi.settings.SettingsStore
 
 /**
@@ -26,14 +29,23 @@ class AppContainer(
     val favorites = FavoritesRepository()
     val history = HistoryRepository()
     val searchSession = SearchSession()
+    val mcp = McpServer(queries, isImageEdition = contentImgDir != null)
 
     val isImageEdition: Boolean get() = contentImgDir != null
+
+    init {
+        if (settings.getInt(SettingsKeys.MCP_ENABLED, 0) != 0) {
+            val port = settings.getInt(SettingsKeys.MCP_PORT, McpDefaults.DEFAULT_PORT)
+            mcp.start(port)
+        }
+    }
 
     fun missingImagePath(file: String): String = "$missingImgDir/$file"
 
     fun contentImagePath(file: String): String? = contentImgDir?.let { "$it/$file" }
 
     fun close() {
+        mcp.close()
         db.close()
         favorites.close()
         history.close()
