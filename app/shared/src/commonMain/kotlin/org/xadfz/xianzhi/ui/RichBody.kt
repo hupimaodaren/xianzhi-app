@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -23,16 +24,20 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextIndent
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import org.xadfz.xianzhi.data.AppContainer
+import org.xadfz.xianzhi.render.ParagraphPart
 import org.xadfz.xianzhi.render.RichSegment
 import org.xadfz.xianzhi.render.parseSegments
 import org.xadfz.xianzhi.render.soleImage
+import org.xadfz.xianzhi.render.splitParagraphParts
 import org.xadfz.xianzhi.util.fileExists
 
 /**
@@ -50,14 +55,41 @@ fun ParagraphBlock(
     val imageOnly = remember(paragraph) { soleImage(paragraph) }
     if (imageOnly != null) {
         BlockImage(imageOnly, container)
-    } else {
-        InlineParagraph(paragraph, container, fontSize, lineSpacing, keyword)
+        return
+    }
+    val parts = remember(paragraph, container) {
+        val segments = parseSegments(paragraph)
+        splitParagraphParts(segments) { file ->
+            if (!container.isImageEdition) {
+                false
+            } else if (fileExists(container.missingImagePath(file))) {
+                false
+            } else {
+                val contentPath = container.contentImagePath(file)
+                contentPath != null && fileExists(contentPath)
+            }
+        }
+    }
+    if (parts.size == 1) {
+        when (val only = parts[0]) {
+            is ParagraphPart.BlockImage -> BlockImage(only.file, container)
+            is ParagraphPart.Inline -> InlineParagraph(only.segments, container, fontSize, lineSpacing, keyword)
+        }
+    } else if (parts.isNotEmpty()) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            for (part in parts) {
+                when (part) {
+                    is ParagraphPart.BlockImage -> BlockImage(part.file, container)
+                    is ParagraphPart.Inline -> InlineParagraph(part.segments, container, fontSize, lineSpacing, keyword)
+                }
+            }
+        }
     }
 }
 
 @Composable
 private fun InlineParagraph(
-    paragraph: String,
+    segments: List<RichSegment>,
     container: AppContainer,
     fontSize: Int,
     lineSpacing: Float,
@@ -66,36 +98,48 @@ private fun InlineParagraph(
     val extColors = LocalXianzhiColors.current
     val bodyFont = LocalBodyFontFamily.current
     val inkColor = MaterialTheme.colorScheme.onSurface
-    val segments = remember(paragraph) { parseSegments(paragraph) }
-    val missingFiles = remember(paragraph, container) {
-        segments.mapNotNull { (it as? RichSegment.Image)?.file }
-            .filter { fileExists(container.missingImagePath(it)) }
-            .distinct()
+    val missingPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+    val inlineGlyphPaths: Map<String, String> = remember(segments, container) {
+        buildMap {
+            for (seg in segments) {
+                val file = (seg as? RichSegment.Image)?.file ?: continue
+                if (file in this) continue
+                val missingPath = container.missingImagePath(file)
+                if (fileExists(missingPath)) {
+                    put(file, missingPath)
+                } else {
+                    val contentPath = container.contentImagePath(file)
+                    if (contentPath != null && fileExists(contentPath)) {
+                        put(file, contentPath)
+                    }
+                }
+            }
+        }
     }
-    // 预加载本段所有缺字图（已去扫描底框转透明墨迹蒙版 + 真实宽高比），随字号等比缩放
-    val loadedGlyphs: Map<String, MissingGlyphAsset?> = if (missingFiles.isEmpty()) {
+    // 预加载本段所有行内缺字/符号小图（已去扫描底框转透明墨迹蒙版 + 真实宽高比），随字号等比缩放
+    val loadedGlyphs: Map<String, MissingGlyphAsset?> = if (inlineGlyphPaths.isEmpty()) {
         emptyMap()
     } else {
-        buildMap(missingFiles.size) {
-            for (file in missingFiles) {
-                put(file, rememberMissingGlyph(container.missingImagePath(file)))
+        buildMap(inlineGlyphPaths.size) {
+            for ((file, path) in inlineGlyphPaths) {
+                put(file, rememberMissingGlyph(path))
             }
         }
     }
     val glyphHeightSp = (fontSize * 1.15f).sp
 
     val (annotated, inlineContents) = remember(
-        paragraph,
+        segments,
         keyword,
         fontSize,
         container,
-        missingFiles,
+        inlineGlyphPaths,
         loadedGlyphs,
         inkColor,
+        missingPlaceholderColor,
         extColors.highlightBackground,
         extColors.onHighlight,
     ) {
-        val missingSet = missingFiles.toHashSet()
         val contents = HashMap<String, InlineTextContent>()
         val text = buildAnnotatedString {
             var imgIndex = 0
@@ -107,8 +151,13 @@ private fun InlineParagraph(
                         extColors.highlightBackground,
                         extColors.onHighlight,
                     )
+                    is RichSegment.MissingGlyphPlaceholder -> {
+                        withStyle(SpanStyle(color = missingPlaceholderColor)) {
+                            append("□")
+                        }
+                    }
                     is RichSegment.Image -> {
-                        if (seg.file in missingSet) {
+                        if (seg.file in inlineGlyphPaths) {
                             val id = "img$imgIndex"
                             imgIndex++
                             val asset = loadedGlyphs[seg.file]
@@ -141,7 +190,7 @@ private fun InlineParagraph(
         }
         text to contents
     }
-    val indent = if (paragraph.length >= 20) TextIndent(firstLine = (fontSize * 2).sp) else TextIndent.None
+    val indent = if (annotated.length >= 20) TextIndent(firstLine = (fontSize * 2).sp) else TextIndent.None
     Text(
         text = annotated,
         inlineContent = inlineContents,

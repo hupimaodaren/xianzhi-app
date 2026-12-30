@@ -11,25 +11,134 @@ package org.xadfz.xianzhi.render
 sealed interface RichSegment {
     data class Text(val text: String) : RichSegment
     data class Image(val file: String) : RichSegment
+    /** 上游网页导入损坏的残缺图片标签（如 <IMG src="..." OLDSRC=...>），原图已丢失 */
+    data class MissingGlyphPlaceholder(val raw: String) : RichSegment
+}
+
+/**
+ * 单个 `\n\n` 段落拆出的渲染子块：
+ * - [Inline]：纯文字 / 内嵌缺字小图 / 缺字占位符
+ * - [BlockImage]：需要独立成行撑满显示的内容配图
+ */
+sealed interface ParagraphPart {
+    data class Inline(val segments: List<RichSegment>) : ParagraphPart
+    data class BlockImage(val file: String) : ParagraphPart
 }
 
 private val IMG_MARKER = Regex("""⟦img:([^⟧]+)⟧""")
 
-/** 将一段（段落内）切分为 文本/图片 序列 */
+/**
+ * 匹配上游方志网导入时损坏的残缺图片标签（原图已丢失）：
+ * - `<IMG src="..." OLDSRC=...>` / `<img ...>`
+ * - `<img=文件名.jpg>`
+ * - `.JPG> src="..." OLDSRC=...>`（子长县志等）
+ * - `IMG src="..." OLDSRC=...` / `IMGsrc="..."OLDSRC=...`（延川县志等缺尖括号）
+ * - `OLDSRC=...>`（高陵县志等残留尾段）
+ */
+private val BROKEN_IMG_TAG = Regex(
+    """(?i)(?:<\s*img(?:\s*=[^>\s]+|\b[^>]*?)>|\.jpe?g>\s*src\s*=\s*"[^"]*"\s*oldsrc\s*=[A-Za-z0-9._-]+>|(?<![A-Za-z0-9_])img\s*src\s*=\s*"[^"]*"\s*oldsrc\s*=[A-Za-z0-9._-]+>?|(?<![A-Za-z0-9_])oldsrc\s*=[A-Za-z0-9._-]+>)""",
+)
+
+private val RICH_TOKEN = Regex("""⟦img:([^⟧]+)⟧|(${BROKEN_IMG_TAG.pattern})""")
+
+/** 将一段（段落内）切分为 文本/图片/残缺标签占位 序列 */
 fun parseSegments(paragraph: String): List<RichSegment> {
     val result = mutableListOf<RichSegment>()
     var last = 0
-    for (m in IMG_MARKER.findAll(paragraph)) {
+    for (m in RICH_TOKEN.findAll(paragraph)) {
         if (m.range.first > last) {
             result.add(RichSegment.Text(paragraph.substring(last, m.range.first)))
         }
-        result.add(RichSegment.Image(m.groupValues[1]))
+        val imgFile = m.groups[1]?.value
+        if (imgFile != null) {
+            result.add(RichSegment.Image(imgFile))
+        } else {
+            result.add(RichSegment.MissingGlyphPlaceholder(m.value))
+        }
         last = m.range.last + 1
     }
     if (last < paragraph.length) {
         result.add(RichSegment.Text(paragraph.substring(last)))
     }
     return result
+}
+
+/**
+ * 判断 `segments[index]` 这张图片在段落中是否处于「行边界/块级位置」：
+ * - 前侧为段首、换行或空白，或后侧为段尾、换行或空白 → 视为块级配图位置（如表题后换行接图、图后接注、多图连排）；
+ * - 两侧紧贴非空白字符（如 `土驭⟦img:...⟧人伐东国`、`两台⟦img:...⟧2000`）→ 视为行内生僻字/符号位置。
+ */
+internal fun isBlockImagePosition(segments: List<RichSegment>, index: Int): Boolean {
+    val prev = segments.getOrNull(index - 1)
+    val next = segments.getOrNull(index + 1)
+    val beforeBoundary = when (prev) {
+        null -> true
+        is RichSegment.Text -> prev.text.isEmpty() || prev.text.last().isWhitespace() || prev.text.last() == '。' || prev.text.last() == '：'
+        is RichSegment.Image -> true
+        is RichSegment.MissingGlyphPlaceholder -> false
+    }
+    val afterBoundary = when (next) {
+        null -> true
+        is RichSegment.Text -> next.text.isEmpty() || next.text.first().isWhitespace()
+        is RichSegment.Image -> true
+        is RichSegment.MissingGlyphPlaceholder -> false
+    }
+    return beforeBoundary || afterBoundary
+}
+
+/**
+ * 将单个段落的 [segments] 拆分为交替的文字块与块级配图。
+ * 凡是处于块级位置且满足 [isBlockImage] 的图片段均拆为独立 [ParagraphPart.BlockImage]，
+ * 避免与表题/图注/正文或另一张图同处一个 `\n\n` 段落时退化成纯文本 `［配图］`；
+ * 夹在句中文字之间的图片保留在 [ParagraphPart.Inline] 中按行内字图渲染。
+ */
+fun splitParagraphParts(
+    segments: List<RichSegment>,
+    isBlockImage: (String) -> Boolean,
+): List<ParagraphPart> {
+    val parts = mutableListOf<ParagraphPart>()
+    val buf = mutableListOf<RichSegment>()
+
+    fun flushInline() {
+        if (buf.isEmpty()) return
+        val trimmed = buf.toMutableList()
+        // 去掉块级配图切分边界处的纯换行符
+        val first = trimmed.first()
+        if (first is RichSegment.Text) {
+            val cleaned = first.text.trimStart('\r', '\n')
+            if (cleaned.isEmpty()) trimmed.removeAt(0) else trimmed[0] = RichSegment.Text(cleaned)
+        }
+        if (trimmed.isNotEmpty()) {
+            val lastSeg = trimmed.last()
+            if (lastSeg is RichSegment.Text) {
+                val cleaned = lastSeg.text.trimEnd('\r', '\n')
+                if (cleaned.isEmpty()) trimmed.removeAt(trimmed.lastIndex)
+                else trimmed[trimmed.lastIndex] = RichSegment.Text(cleaned)
+            }
+        }
+        val hasVisibleContent = trimmed.any { seg ->
+            when (seg) {
+                is RichSegment.Text -> seg.text.isNotBlank()
+                is RichSegment.Image, is RichSegment.MissingGlyphPlaceholder -> true
+            }
+        }
+        if (hasVisibleContent) {
+            parts.add(ParagraphPart.Inline(trimmed))
+        }
+        buf.clear()
+    }
+
+    for (i in segments.indices) {
+        val seg = segments[i]
+        if (seg is RichSegment.Image && isBlockImagePosition(segments, i) && isBlockImage(seg.file)) {
+            flushInline()
+            parts.add(ParagraphPart.BlockImage(seg.file))
+        } else {
+            buf.add(seg)
+        }
+    }
+    flushInline()
+    return parts
 }
 
 /** 正文按 \n\n 拆为非空段落 */
@@ -43,5 +152,6 @@ fun soleImage(paragraph: String): String? {
     return m.groupValues[1]
 }
 
-/** 去掉图片标记后的纯文本（检索定位用） */
-fun plainText(raw: String): String = IMG_MARKER.replace(raw, "")
+/** 去掉图片标记与残缺图片标签后的纯文本（检索定位与摘要用） */
+fun plainText(raw: String): String =
+    BROKEN_IMG_TAG.replace(IMG_MARKER.replace(raw, ""), "")

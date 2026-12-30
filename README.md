@@ -1,149 +1,178 @@
-# <img src="app/branding/icon.png" width="48" align="top"> 西安志
+# <img src="app/branding/icon.png" width="44" align="top"> 西安志
 
-把西安市及陕西省地方志办公室官网公开归档的地方志全文，做成离线可读、可全文检索的原生 App。
+> 陕西省与西安市公开地方志全文的**全离线**原生阅读、全文检索与本地 MCP 检索客户端。
 
-- **数据来源**：[xadfz.xa.gov.cn](http://xadfz.xa.gov.cn)（西安市地方志办公室官网）及陕西省地方志公开文献
+- **收录规模**：**371 部书 · 148,044 篇 · 24 类目**（西安市 92 部 / 陕西省 113 部 / 省内其他市县 166 部）
+- **数据来源**：[西安市地方志办公室](https://xadfz.xa.gov.cn)及陕西省地方志公开文献
 - **建设单位**：西安地名协会
 - **技术栈**：Kotlin Multiplatform + Compose Multiplatform（Material 3）
-- **目标平台**：Android + Windows + macOS（iOS 预留）
-- **发布形态**：文字版（主力）+ 带图版（研究）
+- **支持平台**：Android · Windows · macOS（Apple Silicon 原生）
+- **最新版本**：[**v0.10.1**](https://github.com/hupimaodaren/xianzhi-app/releases/tag/v0.10.1)
 
-## 数据规模
+---
 
-全库共 **24 类目、371 部书、148,044 篇** 正文（涵盖西安市 92 部、陕西省 113 部、省内其他市县 166 部），已全部内置在安装包内。
+## 核心特性
 
-| 版本 | 主库 | 图片资源 | 说明 |
-|---|---|---|---|
-| 文字版 | `xianzhi.db`（283 MB，v2 分块压缩） | 缺字图（`missing_chars` + `missing_chars_sx`） | 主力版，离线即用、检索约 0.3 秒 |
-| 带图版 | `xianzhi_img.db`（283 MB，v2 分块压缩） | 缺字图 + 配图（`content_images_sx`） | 研究版，完整呈现原书面貌 |
+- **开箱即用，全离线运行**：完整数据库与缺字小图全部内置在安装包内，无需联网、无需单独下载数据文件。
+- **0.3 秒全库全文检索**：基于 SQLite v2 分块 zlib 压缩 + Boyer-Moore-Horspool 字节匹配 + 多核并发扫描，14.8 万篇全文检索约 0.3 秒出结果；按书目大类分组、分类头吸附，点击结果直达正文并居中高亮关键词。
+- **学术期刊编辑风排版（浅色宣纸 / 深色夜读）**：支持「Aa 排版」快捷浮层实时调节字号（14–28sp）、行距、主题与字体；自动记忆阅读进度、支持桌面方向键翻篇与长按/拖拽复制。
+- **生僻字与原书配图完整呈现**：
+  - 内置 **Noto Sans SC + Plangothic（遍黑体）** 精简全字库字体（SIL OFL 1.1，6.64 MB），覆盖全库 CJK Ext A–G 生僻字（如 `𰛴`、`𰻞`、`𪨷`、`𫭼`、`㠇`、`㸐`），可一键切换系统默认字体；
+  - 缺字小图自适应去扫描纸底转透明墨迹蒙版，按真实宽高比随字号等比缩放，浅/深主题无底框融合；
+  - 带图版支持独段与图文混排块级配图自动拆分、撑满显示与点击放大，句中符号/古字小图按行内字图自然嵌排；上游残缺标签自动兜底为柔和 `□` 占位。
+- **收藏合集与阅读历史**：支持自定义合集分组管理（新建/重命名/删除/筛选）与最近 200 条阅读记录续读。
+- **桌面端内置 MCP 服务**：零外部依赖，在设置页一键开启本机 `http://127.0.0.1:8765/mcp`（Streamable HTTP JSON-RPC 2.0），直接向 Claude Desktop / Cursor / Antigravity 等 AI Agent 开放 6 个只读地方志查询工具。
 
-## 功能
+---
 
-- **浏览**：三大板块（西安市 / 陕西省 / 其他市县）筛选 + 响应式多列类目网格 → 书目 → 多级篇目目录树 → 阅读；目录树支持任意层级展开/收起、一键全部展开/收起、记忆展开状态
-- **阅读**：正文内快捷「Aa 排版」浮层（实时调字号 14–28sp、行距、宣纸浅色/夜读深色/跟随系统主题、全字库/系统默认字体切换）、阅读位置记忆、上一篇/下一篇（桌面支持左右方向键）、正文长按/拖拽选择复制
-- **生僻字与缺字图**：内置精简全字库字体（Noto Sans SC + Plangothic，SIL OFL 1.1，100% 覆盖全库 Ext A–G 生僻字，支持一键切换系统默认字体）；`⟦img:文件名⟧` 缺字小图按真实宽高比随字号等比缩放并自动去底适配浅/深主题；带图版配图撑满可点击放大
-- **检索**：多核并发 + Horspool 整块预筛全库全文检索（14.8 万篇约 0.3 秒），结果按书目大分类分组展示并支持一键全展开/全收起与分类头吸附；支持提醒阈值与单次上限配置；点击直达正文并定位高亮关键词；返回还原原滚动位置
-- **收藏**：阅读时一键收藏篇目，自定义合集分组管理；支持新建/重命名/删除合集、按合集筛选浏览、在收藏对话框内一步新建合集
-- **设置**：实时排版预览（含生僻字 `𰛴河` 示例）与档位步进控制、全字库/系统字体切换、三段式主题切换、检索阈值档位控制、最近阅读历史（点击续读）、关于页（含 GitHub 官方发布与反馈渠道）
+## 版本与数据规模
 
-## 应用截图
+所有安装包均内置 `data-v3` 数据源（v2 分块 zlib-9 压缩主库 `xianzhi.db`，283 MB）：
 
-| 书目总目（三栏网格 + 地域筛选） | 篇目目录 |
-|---|---|
-| [![书目总目](docs/screenshots/books.png)](docs/screenshots/books.png) | [![篇目目录](docs/screenshots/toc.png)](docs/screenshots/toc.png) |
+| 版本 | 适用场景 | 内置内容 |
+|---|---|---|
+| **纯文字版（主力推荐）** | 日常阅读、快速检索、本地 MCP | `xianzhi.db` + 缺字小图（`missing_chars`） |
+| **完整图文版（研究版）** | 查阅原书图表、地图、统计表与版面 | `xianzhi_img.db` + 缺字小图 + 原书配图（`content_images`） |
 
-| 全文检索（按书目分类分组） | 典籍阅读（含快捷 Aa 排版） |
-|---|---|
-| [![全文检索](docs/screenshots/search.png)](docs/screenshots/search.png) | [![典籍阅读](docs/screenshots/reader.png)](docs/screenshots/reader.png) |
-
-| 我的收藏（按合集分组） | 最近阅读 |
-|---|---|
-| [![我的收藏](docs/screenshots/favorites.png)](docs/screenshots/favorites.png) | [![最近阅读](docs/screenshots/history.png)](docs/screenshots/history.png) |
-
-| 设置（实时排版预览 + 档位控制） | |
-|---|---|
-| [![设置](docs/screenshots/settings.png)](docs/screenshots/settings.png) | |
+---
 
 ## 下载
 
-最新版本：[**v0.8.1**](https://github.com/hupimaodaren/xianzhi-app/releases/tag/v0.8.1)
-
-数据已全部内置，无需单独下载数据文件。
+最新版本：[**v0.10.1**](https://github.com/hupimaodaren/xianzhi-app/releases/tag/v0.10.1)（数据已全部内置，直接安装即可使用）
 
 | 平台 | 纯文字版 | 完整图文版 |
 |---|---|---|
-| Android | `xianzhi-0.8.1-android-text.apk` | `xianzhi-0.8.1-android-image.apk` |
-| Windows 安装程序 | `xianzhi-0.8.1-windows-text.exe` | `xianzhi-0.8.1-windows-image.exe` |
-| Windows 便携免安装 | `xianzhi-0.8.1-windows-text-portable.zip` | `xianzhi-0.8.1-windows-image-portable.zip` |
-| macOS（Apple Silicon） | `xianzhi-0.8.1-macos-arm64.dmg` | — |
+| **Android**（API 24+） | `xianzhi-0.10.1-android-text.apk` | `xianzhi-0.10.1-android-image.apk` |
+| **Windows 安装程序**（64 位） | `xianzhi-0.10.1-windows-text.exe` | `xianzhi-0.10.1-windows-image.exe` |
+| **Windows 便携免安装**（64 位） | `xianzhi-0.10.1-windows-text-portable.zip` | `xianzhi-0.10.1-windows-image-portable.zip` |
+| **macOS**（Apple Silicon） | `xianzhi-0.10.1-macos-arm64.dmg` | — |
 
-同一 Release 内提供 `SHA256SUMS.txt`，下载后可校验完整性：
+同 Release 附带 `SHA256SUMS.txt`，可通过以下命令校验文件完整性：
 
 ```bash
-# Windows PowerShell
-Get-FileHash xianzhi-0.8.1-windows-text.exe -Algorithm SHA256
+# macOS / Linux
+shasum -a 256 xianzhi-0.10.1-macos-arm64.dmg
 
-# macOS
-shasum -a 256 xianzhi-0.8.1-macos-arm64.dmg
+# Windows PowerShell
+Get-FileHash xianzhi-0.10.1-windows-text.exe -Algorithm SHA256
 ```
 
-> 说明：早期 `data v1` Release 中的数据资产已清空；当前 CI 构建数据源统一为 `data-v3`，数据随安装包内置分发。
+---
 
-### v0.8.1 主要更新（全字库生僻字开关 + 缺字小图等比缩放与无底框融合）
+## 界面预览
 
-1. **内置全字库字体与一键开关**：合并 **Noto Sans SC** 与 **Plangothic（遍黑体）**（SIL OFL 1.1，单文件仅 6.64 MB），100% 覆盖全库 14.8 万篇正文涉及的全部 CJK Ext A–G 生僻字（如 `𰛴`、`𰻞`、`𪨷`、`𫭼`、`㠇`、`㸐`）；在设置页和阅读页「Aa 排版」浮层均可随时在「全字库字体 / 系统默认」间切换。
-2. **缺字小图渲染升级**：按小图真实宽高比计算 `sp` 占位尺寸，严格随 14–28sp 字号与系统字体缩放同步放大缩小；解码时自适应去除扫描纸底并转为透明墨迹蒙版，浅色宣纸与深色夜读模式下均无底框且与正文墨色自然融合。
+| 书目总目（三大板块 + 类目网格） | 多级篇目目录树 |
+|---|---|
+| [![书目总目](docs/screenshots/books.png)](docs/screenshots/books.png) | [![篇目目录](docs/screenshots/toc.png)](docs/screenshots/toc.png) |
 
-### v0.8.0 主要更新（性能优化 + Stitch 全新简洁 UI）
+| 全库全文检索（分类分组 + 摘要） | 典籍阅读（快捷 Aa 排版浮层） |
+|---|---|
+| [![全文检索](docs/screenshots/search.png)](docs/screenshots/search.png) | [![典籍阅读](docs/screenshots/reader.png)](docs/screenshots/reader.png) |
 
-1. **全文检索提速 5× 以上**：针对 371 部 / 14.8 万篇大库引入 Boyer-Moore-Horspool 匹配器、整块预筛、流式游标遍历（`Db.queryEach`）、多核协程并发扫描以及线程复用 `Inflater` 零额外拷贝解压，14.8 万篇全库检索耗时由 1.5–2.9 秒降至约 0.3 秒。
-2. **代码精简与稳定性**：消除两端重复的行转换、时间格式化、关键词高亮与合集选项行代码；收藏与阅读历史写库全面异步化（不阻塞 UI 线程）；检索页新检索自动取消旧任务；缺字图新增 LRU 内存缓存；Android 首启复制大库支持实时进度条。
-3. **Stitch 全新简洁布局**：依据 Stitch 生成的「宣纸 · 墨 · 朱砂」设计规范全面升级六大页面——首页采用响应式多列类目网格 + 地域筛选胶囊 + 快捷检索条；阅读页顶栏新增「Aa 排版」快捷浮层；设置页改为实时排版预览 + 干净档位步进控制；浅色宣纸与深色夜读双主题统一适配关键词高亮与纸面细线层次。
+| 我的收藏（自定义合集） | 最近阅读 |
+|---|---|
+| [![我的收藏](docs/screenshots/favorites.png)](docs/screenshots/favorites.png) | [![最近阅读](docs/screenshots/history.png)](docs/screenshots/history.png) |
 
-### v0.7.0 主要更新（全省地方志库扩容 + 三大板块分类）
+| 设置（实时排版预览 + 内置 MCP 开关） | |
+|---|---|
+| [![设置](docs/screenshots/settings.png)](docs/screenshots/settings.png) | |
 
-1. **规模扩容（81 部 → 371 部 / 148,044 篇）**：入库陕西全省地方志书并更新原有 28 部重复志书，补齐《长安区志（1990～2010）》与《重修辋川志校注（清）》，补全 1,469 张唯一小字图及 360 处无图缺字。
-2. **三大板块 + 24 子栏目**：首页按「西安市（92 部）/ 陕西省（113 部）/ 其他市县（166 部）」两级分区展示，数据源 Release 升级为 `data-v3`（主库 282.9 MB，v2 分块压缩格式）。
-
-### v0.6.0 主要更新（界面美化 + macOS 版）
-
-1. **全新界面语言**：以「宣纸 / 墨 / 朱砂」为基调重做视觉层，统一全站构件与留白节奏。
-2. **macOS 版发布**：新增 Apple Silicon 原生 DMG，桌面端三平台统一构建与数据路径。
-
-### v0.5.1 / v0.5.0 / v0.4.0 / v0.3.x / v0.2.0 历史更新
-
-- **v0.5.1**：阅读页段落缓存、分类按需查询、桌面端设置异步合并写入。
-- **v0.5.0**：新增「最近阅读」历史（封顶 200 条）与正文长按/拖拽选择复制。
-- **v0.4.0**：引入 SQLite v2 分块 zlib 压缩格式（库体积减少 63.6%），剥离 `material-icons-extended` 与冗余原生库。
-- **v0.3.2 / v0.3.1 / v0.3.0**：检索结果按分类分组与分类头吸附、软/硬阈值分级检索、独立收藏库（`favorites.db`）与自定义合集管理。
-- **v0.2.0**：多级可展开目录树、官方编纂排序修正、全文检索命中上下文与正文定位高亮。
+---
 
 ## 安装与使用
 
 ### Android
-
-1. 下载对应 APK（文字版体积小，推荐日常阅读；图文版适合研究原书面貌）
-2. 安装时需允许「未知来源」应用
-3. 首次启动会释放内置数据库到应用私有目录（显示实时进度），完成后即刻离线使用
-4. 系统要求：Android 7.0（API 24）及以上
+1. 下载文字版或图文版 APK（两者包名独立，可并存安装），允许安装「未知来源」应用。
+2. 首次启动（或版本升级时）会自动将内置数据库与图包释放到应用私有目录，并显示实时进度条，完成后即可离线使用。
+3. 系统要求：Android 7.0（API 24）及以上。
 
 ### macOS
-
-1. 下载 `xianzhi-0.8.1-macos-arm64.dmg`，双击打开后把「西安志」拖入「应用程序」
-2. 首次启动会被 Gatekeeper 拦截（未做代码签名与公证）：在「系统设置 → 隐私与安全性」页底部点击「仍要打开」，或对 App 右键选择「打开」
-3. 设置与数据存放在 `~/Library/Application Support/xianzhi`
-4. 系统要求：macOS 11 及以上，Apple Silicon（M 系列）原生运行；Intel Mac 需通过 Rosetta 2 运行
+1. 下载 `xianzhi-0.10.1-macos-arm64.dmg`，双击打开并将「西安志」拖入「应用程序」。
+2. 因未做 Apple 公证，首次启动若被 Gatekeeper 拦截，请在「系统设置 → 隐私与安全性」底部点击「仍要打开」，或右键图标选择「打开」。
+3. 用户设置与收藏数据存放在 `~/Library/Application Support/xianzhi`。
+4. 系统要求：macOS 11+，Apple Silicon 原生运行（Intel Mac 需 Rosetta 2）。
 
 ### Windows
+- **安装程序版（`.exe`）**：双击运行，支持自选安装目录（默认 `%LOCALAPPDATA%\Programs\xianzhi`）。未做代码签名，若 SmartScreen 提示「Windows 已保护你的电脑」，点击「更多信息」→「仍要运行」即可。
+- **便携免安装版（`.zip`）**：解压到任意目录后运行 `xianzhi.exe`（文字版）或 `xianzhi-img.exe`（图文版）；不写注册表，删除目录即卸载。
+- 用户设置与收藏数据存放在 `%APPDATA%\xianzhi`。系统要求：Windows 10/11 64 位。
 
-**安装程序版（.exe）**：
+---
 
-1. 双击运行安装程序，可选择安装路径（默认 `%LOCALAPPDATA%\Programs\xianzhi`）
-2. 因未购买代码签名证书，SmartScreen 可能提示「Windows 已保护你的电脑」，点击「更多信息」→「仍要运行」即可
-3. 安装完成后从开始菜单启动
+## 给 AI Agent 接入（内置 MCP 服务）
 
-**便携免安装版（.zip）**：
+### 方式一：直接使用桌面版内置 MCP（推荐，v0.10.0+）
 
-1. 解压到任意目录（建议英文路径）
-2. 运行 `xianzhi.exe`（文字版）或 `xianzhi-img.exe`（图文版）
-3. 不写注册表、不生成开始菜单快捷方式，删除目录即完全卸载
-4. 设置与数据存放在 `%APPDATA%\xianzhi`
+无需安装任何额外程序。打开 Windows / macOS 版西安志 → **「设置 → MCP 服务」** → 开启开关（仅监听本机回环 `127.0.0.1`，默认端口 `8765`，可切换 `8766 / 9000`），点击 **「复制配置 JSON」** 粘贴到你的客户端即可：
 
-系统要求：Windows 10/11 64 位。
+```json
+{
+  "mcpServers": {
+    "xianzhi": {
+      "url": "http://127.0.0.1:8765/mcp"
+    }
+  }
+}
+```
 
-## 给 Agent / Harness 使用（MCP Server）
+兼容 Claude Desktop、Cursor、Antigravity、Windsurf 等支持 Streamable HTTP MCP 的客户端，同时提供 `GET http://127.0.0.1:8765/health` 健康检查。内置开放 **6 个只读工具**：
 
-本 App 的志书库不仅能用来阅读，还可以**直接接入本机 Agent**（WorkBuddy / DeepSeek Harness / Trae / Claude Desktop / Cursor / Windsurf 等）做全文检索。
+| 工具名 | 功能 |
+|---|---|
+| `corpus_stats` | 查询全库统计（类目数、书目数、篇目数、版本与文字/带图形态） |
+| `list_categories` | 列出三大板块与 24 个书目类目 |
+| `list_books` | 按类目或书名关键词筛选书目 |
+| `get_book_toc` | 分页获取指定书目的多级篇目目录 |
+| `search_articles` | 14.8 万篇全库全文检索（标题命中优先，返回上下文片段） |
+| `get_article` | 读取指定篇目完整正文、元数据与上下篇导航 |
 
-配套项目：**[西安地方志 MCP Server](https://github.com/hupimaodaren/xianzhi-mcp)** —— 全离线、只读、无需联网与 API Key。
+### 方式二：独立命令行 MCP Server
 
-| 方式 | 说明 |
-|------|------|
-| **用本 App 桌面版自带的数据库**（已安装用户推荐） | 无需额外下载。Windows EXE 安装版位于 `%APPDATA%\xianzhi\data\`，便携版位于解压目录 `app/resources/data/`；macOS 版位于 `~/Library/Application Support/xianzhi/data/`。MCP Server 会自动发现 |
-| **从 MCP 仓库单独下载** | 未装本 App 也能用：[xianzhi-mcp Releases](https://github.com/hupimaodaren/xianzhi-mcp/releases) 提供 v2 压缩版 `xianzhi.db`，与 `xianzhi-mcp.exe` 放同一目录即可 |
+如果未安装桌面版 App，或需要 stdio 模式接入，可使用配套开源项目 **[xianzhi-mcp](https://github.com/hupimaodaren/xianzhi-mcp)**（离线只读，自动复用本机桌面版数据库或单独下载 `xianzhi.db`）。
 
-## 版权声明
+---
 
-**地方志正文及配图著作权归西安市地方志办公室及各编纂单位所有**，仅供个人学习研究使用，转载请注明出处。
+## 开发者指南
 
-本仓库「软件代码」采用 [MIT](LICENSE) 协议开源；数据文件以「内置分发」形式随安装包发布，不适用 MIT 协议。
+仓库采用标准 Kotlin Multiplatform 结构（JDK 17）：
+
+```text
+app/
+├── shared/       # 跨平台共享层（SQLite v2 读取、并发检索、富文本解析、MCP 服务、Compose UI）
+├── desktopApp/   # Windows / macOS 桌面端入口与打包配置
+└── androidApp/   # Android 入口（text / image 两个 flavor）
+data/             # 本地开发数据工作区（不入 git，含 xianzhi.db 与 missing_chars/）
+```
+
+常用命令（在 `app/` 目录下执行）：
+
+```bash
+# 运行全部 JVM 单元测试（含检索、目录、收藏、历史、富文本解析与 MCP 端到端测试）
+./gradlew :shared:desktopTestRunner
+
+# 本地运行桌面端
+./gradlew :desktopApp:run
+
+# 离屏渲染应用截图到 desktopApp/build/screenshots
+./gradlew :desktopApp:screenshot
+```
+
+---
+
+## 更新日志
+
+- **v0.10.1**：修复带图版图文混排/连排配图退化为 `［配图］` 的问题（覆盖全库 6,254 篇）；句中行内符号/生僻字小图支持从带图版 `content_images/` 自动内嵌渲染；App 端兜底清洗全库 5 种残缺 `<IMG>`/`OLDSRC` 标签为柔和 `□`；修补 `data-v3` 主库中《第一卷·总类》44 处核实缺字（含 32 处「𰛴河」`U+306F4`）；全面重写 README。
+- **v0.10.0**：桌面端零依赖内置本地 HTTP MCP 服务（`127.0.0.1:8765/mcp`），开放 6 个只读地方志查询工具，设置页支持一键开关、端口切换与复制配置 JSON。
+- **v0.9.0**：基于 Stitch Option 3 学术期刊编辑风全面重构六大页面视觉层次与留白节奏。
+- **v0.8.1**：内置 Noto Sans SC + Plangothic 精简全字库字体与一键开关；缺字小图升级为真实宽高比等比缩放 + 去纸底透明墨迹蒙版。
+- **v0.8.0**：引入 Horspool 字节匹配、整块预筛与多核并发扫描，全库检索提速 5× 以上（约 0.3 秒）；收藏/历史写库异步化。
+- **v0.7.0**：全库由 81 部扩容至 371 部 / 148,044 篇，首页升级为「西安市 / 陕西省 / 其他市县」三大板块与 24 类目，数据源升级至 `data-v3`。
+- **v0.6.0**：新增 macOS Apple Silicon 原生 DMG，确立「宣纸 · 墨 · 朱砂」视觉体系。
+- **v0.2.0 – v0.5.1**：SQLite v2 分块 zlib 压缩、多级可展开目录树、全文检索分组高亮、独立收藏合集与最近阅读历史。
+
+---
+
+## 版权与开源协议
+
+- **内容版权**：地方志正文及配图著作权归西安市地方志办公室及各编纂单位所有，仅供个人学习与研究使用，转载请注明出处。
+- **代码协议**：本仓库软件代码采用 [MIT](LICENSE) 协议开源；内置字体基于 Noto Sans SC 与 Plangothic（SIL OFL 1.1）；志书数据文件随安装包内置分发，不适用 MIT 协议。
