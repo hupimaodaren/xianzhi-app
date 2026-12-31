@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>西安志 · 缺字小图（missing_chars）清理标注工具</title>
+<style>
+  :root {
+    --bg: #f6f3ec;
+    --surface: #fffdf8;
+    --border: #dfd8cb;
+    --ink: #241f1a;
+    --muted: #6e655a;
+    --accent: #9c2b23;
+    --accent-soft: #f5e6e4;
+    --ok: #266b43;
+    --ok-soft: #e6f4ec;
+    --keep: #7c5b1e;
+    --keep-soft: #f7efe0;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: rgba(255, 253, 248, 0.96);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 20px;
+  }
+  .header-row {
+    max-width: 1440px;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .stats {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .stats b { color: var(--accent); }
+  .stats .ok { color: var(--ok); }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .tabs {
+    display: inline-flex;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 2px;
+  }
+  .tab {
+    border: none;
+    background: transparent;
+    padding: 5px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .tab.active {
+    background: var(--surface);
+    color: var(--ink);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.06);
+  }
+  input[type="search"], select {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 13px;
+    color: var(--ink);
+  }
+  input[type="search"] { width: 220px; }
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .btn:hover { border-color: #b9ae9c; }
+  .btn.primary {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+  .btn.primary:hover { opacity: 0.92; }
+
+  main {
+    max-width: 1440px;
+    margin: 16px auto 40px;
+    padding: 0 20px;
+  }
+  .pager {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .pager-btns { display: flex; gap: 6px; align-items: center; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(430px, 1fr));
+    gap: 12px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: border-color 0.15s;
+  }
+  .card.done { border-color: #9bc9ad; background: #fbfefc; }
+  .card.keep { border-color: #d8c296; background: #fdfbf6; }
+
+  .card-top {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  .glyph-box {
+    flex: 0 0 auto;
+    min-width: 76px;
+    min-height: 76px;
+    max-width: 180px;
+    max-height: 110px;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px;
+    overflow: hidden;
+  }
+  .glyph-box img {
+    max-width: 100%;
+    max-height: 96px;
+    min-width: 36px;
+    min-height: 36px;
+    object-fit: contain;
+    image-rendering: auto;
+  }
+  .meta-col {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    font-size: 12px;
+  }
+  .badge {
+    padding: 1px 7px;
+    border-radius: 99px;
+    background: var(--bg);
+    color: var(--muted);
+    border: 1px solid var(--border);
+  }
+  .badge.freq { background: var(--accent-soft); color: var(--accent); border-color: #e6c2bf; font-weight: 600; }
+  .badge.dup { background: #e8eef7; color: #2b5082; border-color: #c7d6ec; }
+  .fname {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    color: var(--muted);
+    word-break: break-all;
+  }
+
+  .input-row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .char-input {
+    flex: 1 1 auto;
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 18px;
+    background: #fff;
+    color: var(--ink);
+  }
+  .char-input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(156, 43, 35, 0.12);
+  }
+  .preview-char {
+    min-width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    border: 1px dashed var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    background: var(--bg);
+    color: var(--ink);
+    padding: 0 6px;
+  }
+  .mini-btn {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+    border-radius: 7px;
+    padding: 6px 9px;
+    font-size: 12px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .mini-btn:hover { color: var(--ink); border-color: #b9ae9c; }
+  .mini-btn.active-keep {
+    background: var(--keep-soft);
+    color: var(--keep);
+    border-color: #d8c296;
+    font-weight: 600;
+  }
+
+  .contexts {
+    border-top: 1px dashed var(--border);
+    padding-top: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12.5px;
+    color: #3d362f;
+  }
+  .ctx-line {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ctx-book {
+    color: var(--muted);
+    font-size: 11.5px;
+    margin-right: 4px;
+  }
+  .ctx-mark {
+    display: inline-block;
+    padding: 0 4px;
+    margin: 0 1px;
+    border-radius: 4px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .toast {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    background: #241f1a;
+    color: #fff;
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .toast.show { opacity: 0.92; }
+</style>
+</head>
+<body>
+<header>
+  <div class="header-row">
+    <div class="brand">
+      <h1>西安志 · 缺字小图清理标注</h1>
+      <div class="stats" id="stats">加载中…</div>
+    </div>
+    <div class="controls">
+      <div class="tabs" id="filterTabs">
+        <button class="tab active" data-filter="todo">未标注</button>
+        <button class="tab" data-filter="all">全部</button>
+        <button class="tab" data-filter="done">已填字</button>
+        <button class="tab" data-filter="keep">保留原图</button>
+      </div>
+      <select id="catSelect">
+        <option value="all">全部类别</option>
+        <option value="01_常规志书生僻字" selected>01 常规志书生僻字</option>
+        <option value="02_方言国际音标_IPA">02 方言国际音标 (IPA)</option>
+        <option value="03_关中方言造字">03 关中方言造字</option>
+        <option value="04_金文陶文古文字">04 金文/陶文/古文字</option>
+        <option value="05_公式分数符号">05 公式/分数/符号</option>
+        <option value="06_商标悼念框杂图">06 商标/悼念框/杂图</option>
+      </select>
+      <select id="sortSelect">
+        <option value="freq">按出现频次降序</option>
+        <option value="size">按图片尺寸降序</option>
+        <option value="name">按文件名</option>
+      </select>
+      <input type="search" id="searchInput" placeholder="搜文件名 / 书名 / 上下文 / 已填字" />
+      <select id="pageSizeSelect">
+        <option value="50">每页 50 条</option>
+        <option value="100" selected>每页 100 条</option>
+        <option value="200">每页 200 条</option>
+      </select>
+      <button class="btn primary" id="exportBtn">导出 JSON</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="pager">
+    <div id="pagerInfo"></div>
+    <div class="pager-btns">
+      <button class="btn" id="prevBtn">上一页</button>
+      <span id="pageNum"></span>
+      <button class="btn" id="nextBtn">下一页</button>
+    </div>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div class="pager" style="margin-top: 16px;">
+    <div id="pagerInfoBottom"></div>
+    <div class="pager-btns">
+      <button class="btn" id="prevBtnBottom">上一页</button>
+      <span id="pageNumBottom"></span>
+      <button class="btn" id="nextBtnBottom">下一页</button>
+    </div>
+  </div>
+</main>
+
+<div class="toast" id="toast">已自动保存</div>
+
+<script>
+let ALL_ITEMS = [];
+let ANNS = {};
+let META = {};
+let state = { filter: 'todo', cat: '01_常规志书生僻字', sort: 'freq', query: '', page: 1, pageSize: 100 };
+
+const $ = (id) => document.getElementById(id);
+let toastTimer = null;
+function showToast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 1400);
+}
+
+function updateStats() {
+  let doneGroups = 0, keepGroups = 0, doneOcc = 0, doneFiles = 0;
+  for (const item of ALL_ITEMS) {
+    const a = ANNS[item.hash];
+    if (!a) continue;
+    if (a.status === 'text' && a.text) {
+      doneGroups++;
+      doneOcc += item.total_count;
+      doneFiles += item.files.length;
+    } else if (a.status === 'keep') {
+      keepGroups++;
+    }
+  }
+  const todoGroups = ALL_ITEMS.length - doneGroups - keepGroups;
+  $('stats').innerHTML =
+    `共 ${ALL_ITEMS.length} 组（${META.total_files || 0} 图 / ${META.total_occurrences || 0} 处） · ` +
+    `已填字 <b class="ok">${doneGroups}</b> 组（可替换 ${doneFiles} 图 / ${doneOcc} 处） · ` +
+    `保留原图 <b>${keepGroups}</b> · 未标注 <b>${todoGroups}</b>`;
+}
+
+function filteredItems() {
+  const q = state.query.trim().toLowerCase();
+  let list = ALL_ITEMS.filter(item => {
+    if (state.cat !== 'all' && item.category !== state.cat) return false;
+    const a = ANNS[item.hash];
+    const st = a?.status || '';
+    if (state.filter === 'todo' && st) return false;
+    if (state.filter === 'done' && st !== 'text') return false;
+    if (state.filter === 'keep' && st !== 'keep') return false;
+    if (q) {
+      const hitFile = item.files.some(f => f.toLowerCase().includes(q));
+      const hitText = (a?.text || '').toLowerCase().includes(q);
+      const hitCtx = item.contexts.some(c =>
+        (c.book + c.title + c.before + c.after).toLowerCase().includes(q)
+      );
+      if (!hitFile && !hitText && !hitCtx) return false;
+    }
+    return true;
+  });
+
+  if (state.sort === 'freq') {
+    list.sort((a, b) => b.total_count - a.total_count || b.files.length - a.files.length || a.files[0].localeCompare(b.files[0]));
+  } else if (state.sort === 'size') {
+    list.sort((a, b) => (b.width * b.height) - (a.width * a.height) || b.total_count - a.total_count);
+  } else {
+    list.sort((a, b) => a.files[0].localeCompare(b.files[0]));
+  }
+  return list;
+}
+
+async function saveOne(hash, text, status) {
+  if (!status) delete ANNS[hash];
+  else ANNS[hash] = { text, status };
+  updateStats();
+  try {
+    const res = await fetch('/api/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hash, text, status }),
+    });
+    if (res.ok) showToast(status === 'keep' ? '已标记保留原图' : (text ? `已保存：${text}` : '已清空'));
+  } catch (e) {
+    showToast('保存失败，请检查本地服务是否运行');
+  }
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+}
+
+function render() {
+  const list = filteredItems();
+  const totalPages = Math.max(1, Math.ceil(list.length / state.pageSize));
+  if (state.page > totalPages) state.page = totalPages;
+  const start = (state.page - 1) * state.pageSize;
+  const slice = list.slice(start, start + state.pageSize);
+
+  const info = `当前筛选共 ${list.length} 组，显示第 ${list.length ? start + 1 : 0}–${start + slice.length} 组（提示：输入框按回车保存并自动跳下一项）`;
+  $('pagerInfo').textContent = info;
+  $('pagerInfoBottom').textContent = info;
+  const ptext = `${state.page} / ${totalPages}`;
+  $('pageNum').textContent = ptext;
+  $('pageNumBottom').textContent = ptext;
+  $('prevBtn').disabled = $('prevBtnBottom').disabled = state.page <= 1;
+  $('nextBtn').disabled = $('nextBtnBottom').disabled = state.page >= totalPages;
+
+  const grid = $('grid');
+  grid.innerHTML = '';
+
+  slice.forEach((item, idx) => {
+    const a = ANNS[item.hash] || { text: '', status: '' };
+    const card = document.createElement('div');
+    card.className = 'card' + (a.status === 'text' ? ' done' : a.status === 'keep' ? ' keep' : '');
+    const rep = item.files[0];
+    const dupBadge = item.files.length > 1
+      ? `<span class="badge dup" title="${escapeHtml(item.files.join(', '))}">×${item.files.length} 同图合并</span>`
+      : '';
+    const ctxHtml = item.contexts.slice(0, 3).map(c =>
+      `<div class="ctx-line" title="${escapeHtml(c.book + ' · ' + c.title + '：' + c.before + '【图】' + c.after)}">` +
+      `<span class="ctx-book">《${escapeHtml(c.book)}》</span>` +
+      `${escapeHtml(c.before)}<span class="ctx-mark">${a.text ? escapeHtml(a.text) : '图'}</span>${escapeHtml(c.after)}</div>`
+    ).join('');
+
+    card.innerHTML = `
+      <div class="card-top">
+        <div class="glyph-box">
+          <img src="/img/${encodeURIComponent(rep)}" alt="${escapeHtml(rep)}" loading="lazy" />
+        </div>
+        <div class="meta-col">
+          <div class="badges">
+            <span class="badge freq">出现 ${item.total_count} 次</span>
+            <span class="badge">${item.width}×${item.height}</span>
+            ${dupBadge}
+          </div>
+          <div class="fname">${escapeHtml(rep)}</div>
+          <div class="input-row">
+            <input class="char-input" type="text" value="${escapeHtml(a.text || '')}" placeholder="输入对应汉字 / 符号…" data-idx="${idx}" />
+            <div class="preview-char">${escapeHtml(a.text || '')}</div>
+            <button class="mini-btn ${a.status === 'keep' ? 'active-keep' : ''}" data-act="keep" title="公式/印章/无法转字的图">保留原图</button>
+            <button class="mini-btn" data-act="clear" title="清空标注">清空</button>
+          </div>
+        </div>
+      </div>
+      <div class="contexts">${ctxHtml || '<div class="ctx-line" style="color:var(--muted)">无正文上下文</div>'}</div>
+    `;
+
+    const input = card.querySelector('.char-input');
+    const preview = card.querySelector('.preview-char');
+    const keepBtn = card.querySelector('[data-act="keep"]');
+    const clearBtn = card.querySelector('[data-act="clear"]');
+
+    const syncVisual = (val, st) => {
+      preview.textContent = val;
+      card.classList.toggle('done', st === 'text');
+      card.classList.toggle('keep', st === 'keep');
+      keepBtn.classList.toggle('active-keep', st === 'keep');
+      card.querySelectorAll('.ctx-mark').forEach(m => { m.textContent = val || '图'; });
+    };
+
+    input.addEventListener('input', () => {
+      preview.textContent = input.value;
+    });
+
+    const commitInput = async (jumpNext) => {
+      const val = input.value.trim();
+      const st = val ? 'text' : '';
+      syncVisual(val, st);
+      await saveOne(item.hash, val, st);
+      if (jumpNext) {
+        const nextInput = grid.querySelector(`.char-input[data-idx="${idx + 1}"]`);
+        if (nextInput) { nextInput.focus(); nextInput.select(); }
+      }
+    };
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.isComposing) {
+        e.preventDefault();
+        commitInput(true);
+      }
+    });
+    input.addEventListener('change', () => commitInput(false));
+
+    keepBtn.addEventListener('click', async () => {
+      const isKeep = ANNS[item.hash]?.status === 'keep';
+      const nextSt = isKeep ? '' : 'keep';
+      input.value = '';
+      syncVisual('', nextSt);
+      await saveOne(item.hash, '', nextSt);
+    });
+
+    clearBtn.addEventListener('click', async () => {
+      input.value = '';
+      syncVisual('', '');
+      await saveOne(item.hash, '', '');
+    });
+
+    grid.appendChild(card);
+  });
+}
+
+async function init() {
+  const res = await fetch('/api/data');
+  const data = await res.json();
+  META = data.meta;
+  ALL_ITEMS = data.items;
+  ANNS = data.annotations || {};
+  updateStats();
+  render();
+}
+
+$('filterTabs').addEventListener('click', (e) => {
+  const btn = e.target.closest('.tab');
+  if (!btn) return;
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  state.filter = btn.dataset.filter;
+  state.page = 1;
+  render();
+});
+$('catSelect').addEventListener('change', (e) => { state.cat = e.target.value; state.page = 1; render(); });
+$('sortSelect').addEventListener('change', (e) => { state.sort = e.target.value; state.page = 1; render(); });
+$('pageSizeSelect').addEventListener('change', (e) => { state.pageSize = Number(e.target.value); state.page = 1; render(); });
+$('searchInput').addEventListener('input', (e) => { state.query = e.target.value; state.page = 1; render(); });
+const goPage = (delta) => { state.page += delta; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+$('prevBtn').onclick = $('prevBtnBottom').onclick = () => goPage(-1);
+$('nextBtn').onclick = $('nextBtnBottom').onclick = () => goPage(1);
+$('exportBtn').onclick = () => { window.location.href = '/api/export'; };
+
+init();
+</script>
+</body>
+</html>
