@@ -148,9 +148,34 @@ fun splitParagraphParts(
     return parts
 }
 
-/** 正文按 \n\n 拆为非空段落 */
-fun splitParagraphs(body: String): List<String> =
-    body.split("\n\n").map { it.trim() }.filter { it.isNotEmpty() }
+/**
+ * 正文按 \n\n 拆为非空段落。
+ * 若相邻两段同属同一 Unicode 框线表（部分志书行间被空行打断），自动合并为同一段落，
+ * 以便表格渲染器将其作为一张完整表格渲染。
+ */
+fun splitParagraphs(body: String): List<String> {
+    val raw = body.split("\n\n").map { it.trim() }.filter { it.isNotEmpty() }
+    if (raw.size <= 1) return raw
+    val merged = ArrayList<String>(raw.size)
+    for (p in raw) {
+        if (merged.isNotEmpty() && shouldMergeBoxTableParagraphs(merged.last(), p)) {
+            merged[merged.lastIndex] = merged.last() + "\n" + p
+        } else {
+            merged.add(p)
+        }
+    }
+    return merged
+}
+
+private fun shouldMergeBoxTableParagraphs(prev: String, next: String): Boolean {
+    val prevLast = prev.substringAfterLast('\n').trim()
+    val nextFirst = next.substringBefore('\n').trim()
+    // 上一段尾行与下一段首行均为框线表行，且上一段尚未以底框线（┗/└/╚）结束，下一段也不以顶框线（┏/┌/╔）重新开表
+    if (!isBoxTableLine(prevLast) || !isBoxTableLine(nextFirst)) return false
+    if (prevLast.startsWith('┗') || prevLast.startsWith('└') || prevLast.startsWith('╚')) return false
+    if (nextFirst.startsWith('┏') || nextFirst.startsWith('┌') || nextFirst.startsWith('╔')) return false
+    return true
+}
 
 /** 整篇正文是否仅含一个图片标记（带图版块级图的常见形态） */
 fun soleImage(paragraph: String): String? {

@@ -120,4 +120,99 @@ class RichTextTest {
         )
         assertEquals("方品贤 王尧坤 王新荣", plainText(raw))
     }
+
+    @Test
+    fun parsesHeavyBoxDrawingTableWithMultiLineCellsAndCaption() {
+        val para = """
+            表1-1　轻纺工业概况
+            ┏━━━━━━┳━━━━━━━━━┳━━━━━━━━━┓
+            ┃    年  度  ┃  企业个数（个）  ┃  总产值  ┃
+            ┃            ┃                  ┃ （万元） ┃
+            ┣━━━━━━╋━━━━━━━━━╋━━━━━━━━━┫
+            ┃    1979年  ┃    40            ┃    357   ┃
+            ┣━━━━━━╋━━━━━━━━━╋━━━━━━━━━┫
+            ┃    1985年  ┃    187           ┃    1963  ┃
+            ┗━━━━━━┻━━━━━━━━━┻━━━━━━━━━┛
+            注：统计口径含县以上企业。
+        """.trimIndent()
+        val t = parseTableParagraph(para)!!
+        assertEquals("表1-1　轻纺工业概况", t.leadingText)
+        assertEquals("注：统计口径含县以上企业。", t.trailingText)
+        assertEquals(3, t.colCount)
+        assertEquals(3, t.rows.size)
+        assertEquals(true, t.rows[0].isHeader)
+        assertEquals(listOf("年 度", "企业个数（个）", "总产值\n（万元）"), t.rows[0].cells.map { it.text })
+        assertEquals(listOf("1979年", "40", "357"), t.rows[1].cells.map { it.text })
+        assertEquals(listOf("1985年", "187", "1963"), t.rows[2].cells.map { it.text })
+    }
+
+    @Test
+    fun parsesMultiLevelHeaderBoxTableWithColSpan() {
+        val para = """
+            ┏━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┓
+            ┃            ┃    “三资”企业              ┃         合同利用外资额           ┃
+            ┃            ┣━━━━━━┳━━━━━━━━╋━━━━━━━━┳━━━━━━━━┫
+            ┃    行业    ┃    个数    ┃    占全省比重  ┃    金额        ┃    占全省比重  ┃
+            ┣━━━━━━╋━━━━━━╋━━━━━━━━╋━━━━━━━━╋━━━━━━━━┫
+            ┃   总计     ┃    100     ┃    100.0       ┃    15000       ┃    100.0       ┃
+            ┗━━━━━━┻━━━━━━┻━━━━━━━━┻━━━━━━━━┻━━━━━━━━┛
+        """.trimIndent()
+        val t = parseTableParagraph(para)!!
+        assertEquals(5, t.colCount)
+        assertEquals(3, t.rows.size)
+        assertEquals(true, t.rows[0].isHeader)
+        assertEquals(true, t.rows[1].isHeader)
+        assertEquals(false, t.rows[2].isHeader)
+        assertEquals(listOf(1, 2, 2), t.rows[0].cells.map { it.colSpan })
+        assertEquals(listOf("", "“三资”企业", "合同利用外资额"), t.rows[0].cells.map { it.text })
+        assertEquals(listOf("行业", "个数", "占全省比重", "金额", "占全省比重"), t.rows[1].cells.map { it.text })
+    }
+
+    @Test
+    fun parsesMarkdownPipeTable() {
+        val para = """
+            | 月份 | 1 | 2 | 合计 |
+            | --- | --- | --- | --- |
+            | 时数 | 141.1 | 126.1 | 267.2 |
+        """.trimIndent()
+        val t = parseTableParagraph(para)!!
+        assertEquals(4, t.colCount)
+        assertEquals(2, t.rows.size)
+        assertEquals(true, t.rows[0].isHeader)
+        assertEquals(listOf("月份", "1", "2", "合计"), t.rows[0].cells.map { it.text })
+        assertEquals(listOf("时数", "141.1", "126.1", "267.2"), t.rows[1].cells.map { it.text })
+    }
+
+    @Test
+    fun ignoresRegularProseParagraphs() {
+        assertEquals(null, parseTableParagraph("普通志书正文段落，包含竖线 | 但并非表格。\n第二行也不是表格。"))
+        assertEquals(null, parseTableParagraph("单行文字"))
+    }
+
+    @Test
+    fun mergesBoxTableRowsSplitByBlankLines() {
+        val body = "┃次别┃时间┃名称┃\n\n┃1┃1949年┃西北行政委员会┃\n\n┃2┃1950年┃工业厅┃"
+        val paras = splitParagraphs(body)
+        assertEquals(1, paras.size)
+        val t = parseTableParagraph(paras[0])!!
+        assertEquals(3, t.colCount)
+        assertEquals(3, t.rows.size)
+        assertEquals(listOf("1", "1949年", "西北行政委员会"), t.rows[1].cells.map { it.text })
+    }
+
+    @Test
+    fun parsesOpenSidedBoxTableWithoutOuterBorders() {
+        val para = """
+            ━━━━━━━┳━━━━━━━━┳━━━━━━━
+                县    名  ┃    产量(斤)    ┃    备    注  
+            ━━━━━━━╋━━━━━━━━╋━━━━━━━
+                留    坝  ┃  630000        ┃    铁矿三家  
+            ━━━━━━━┻━━━━━━━━┻━━━━━━━
+        """.trimIndent()
+        val t = parseTableParagraph(para)!!
+        assertEquals(3, t.colCount)
+        assertEquals(2, t.rows.size)
+        assertEquals(listOf("县 名", "产量(斤)", "备 注"), t.rows[0].cells.map { it.text })
+        assertEquals(listOf("留 坝", "630000", "铁矿三家"), t.rows[1].cells.map { it.text })
+    }
 }
