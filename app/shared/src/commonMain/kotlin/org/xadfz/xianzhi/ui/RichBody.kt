@@ -119,7 +119,7 @@ fun ParagraphBlock(
         splitParagraphParts(segments) { file ->
             if (!container.isImageEdition) {
                 false
-            } else if (fileExists(container.missingImagePath(file))) {
+            } else if (fileExists(container.missingImagePath(file)) || container.queries.hasInlineGlyph(file)) {
                 false
             } else {
                 val contentPath = container.contentImagePath(file)
@@ -160,7 +160,8 @@ private fun InlineParagraph(
     val bodyFont = LocalBodyFontFamily.current
     val inkColor = MaterialTheme.colorScheme.onSurface
     val missingPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-    val inlineGlyphPaths: Map<String, String> = remember(segments, container) {
+    // 区分行内小图来源：磁盘文件（missing_chars / content_images）或库内压缩行内小图（inline_glyphs）
+    val inlineGlyphSources: Map<String, String?> = remember(segments, container) {
         buildMap {
             for (seg in segments) {
                 val file = (seg as? RichSegment.Image)?.file ?: continue
@@ -168,6 +169,8 @@ private fun InlineParagraph(
                 val missingPath = container.missingImagePath(file)
                 if (fileExists(missingPath)) {
                     put(file, missingPath)
+                } else if (container.queries.hasInlineGlyph(file)) {
+                    put(file, null) // null 表示走数据库内置 inline_glyphs
                 } else {
                     val contentPath = container.contentImagePath(file)
                     if (contentPath != null && fileExists(contentPath)) {
@@ -178,12 +181,17 @@ private fun InlineParagraph(
         }
     }
     // 预加载本段所有行内缺字/符号小图（已去扫描底框转透明墨迹蒙版 + 真实宽高比），随字号等比缩放
-    val loadedGlyphs: Map<String, MissingGlyphAsset?> = if (inlineGlyphPaths.isEmpty()) {
+    val loadedGlyphs: Map<String, MissingGlyphAsset?> = if (inlineGlyphSources.isEmpty()) {
         emptyMap()
     } else {
-        buildMap(inlineGlyphPaths.size) {
-            for ((file, path) in inlineGlyphPaths) {
-                put(file, rememberMissingGlyph(path))
+        buildMap(inlineGlyphSources.size) {
+            for ((file, path) in inlineGlyphSources) {
+                val asset = if (path != null) {
+                    rememberMissingGlyph(path)
+                } else {
+                    rememberPackedGlyph(file) { container.queries.readInlineGlyph(file) }
+                }
+                put(file, asset)
             }
         }
     }
@@ -194,7 +202,7 @@ private fun InlineParagraph(
         keyword,
         fontSize,
         container,
-        inlineGlyphPaths,
+        inlineGlyphSources,
         loadedGlyphs,
         inkColor,
         missingPlaceholderColor,
@@ -430,7 +438,7 @@ private fun InlineParagraph(
                         }
                     }
                     is RichSegment.Image -> {
-                        if (seg.file in inlineGlyphPaths) {
+                        if (seg.file in inlineGlyphSources) {
                             val id = "img$imgIndex"
                             imgIndex++
                             val asset = loadedGlyphs[seg.file]
@@ -501,9 +509,17 @@ private fun estimateCellDisplayUnits(text: String): Int {
     if (text.isEmpty()) return 2
     var maxLine = 0
     for (line in text.lines()) {
-        // 去掉 ⟦img:...⟧ 等内部标记后再估算显示宽度
+        // 统计行内 ⟦img:...⟧ 数量，避免纯小图单元格（如方言变调表）被估得过窄
+        var imgCount = 0
+        var searchFrom = 0
+        while (true) {
+            val pos = line.indexOf("⟦img:", searchFrom)
+            if (pos < 0) break
+            imgCount++
+            searchFrom = pos + 5
+        }
         val visible = org.xadfz.xianzhi.render.plainText(line)
-        var units = 0
+        var units = imgCount * 2
         for (ch in visible) {
             units += if (ch.code < 0x80) 1 else 2
         }
@@ -659,6 +675,23 @@ private fun RenderedTable(
 
 @Composable
 private fun BlockImage(file: String, container: AppContainer) {
+    val isPacked = remember(file, container) {
+        !fileExists(container.missingImagePath(file)) && container.queries.hasInlineGlyph(file)
+    }
+    if (isPacked) {
+        val asset = rememberPackedGlyph(file) { container.queries.readInlineGlyph(file) } ?: return
+        val inkColor = MaterialTheme.colorScheme.onSurface
+        val hDp = 24.dp
+        val wDp = (24f * asset.aspectRatio).dp
+        Image(
+            painter = asset.painter,
+            contentDescription = "行内小图",
+            contentScale = ContentScale.Fit,
+            colorFilter = if (asset.isInkMask) ColorFilter.tint(inkColor) else null,
+            modifier = Modifier.padding(vertical = 4.dp).width(wDp).height(hDp),
+        )
+        return
+    }
     val path = remember(file, container) {
         if (fileExists(container.missingImagePath(file))) {
             container.missingImagePath(file)

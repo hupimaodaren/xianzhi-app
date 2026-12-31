@@ -16,6 +16,7 @@ import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
+import org.xadfz.xianzhi.db.PackedGlyph
 import org.xadfz.xianzhi.util.ioDispatcher
 import java.io.File
 
@@ -30,8 +31,9 @@ private class CachedGlyph(
 /** 轻量内存 LRU 缓存：避免滚动段落时反复从磁盘解码同一配图/缺字图 */
 private object DesktopBitmapCache {
     private const val MAX_ENTRIES = 128
+    private const val MAX_GLYPH_ENTRIES = 512
     private val map = LinkedHashMap<String, ImageBitmap>(MAX_ENTRIES, 0.75f, true)
-    private val glyphMap = LinkedHashMap<String, CachedGlyph>(MAX_ENTRIES, 0.75f, true)
+    private val glyphMap = LinkedHashMap<String, CachedGlyph>(MAX_GLYPH_ENTRIES, 0.75f, true)
 
     @Synchronized
     fun get(path: String): ImageBitmap? = map[path]
@@ -48,7 +50,7 @@ private object DesktopBitmapCache {
     @Synchronized
     fun putGlyph(path: String, glyph: CachedGlyph) {
         glyphMap[path] = glyph
-        if (glyphMap.size > MAX_ENTRIES) glyphMap.keys.firstOrNull()?.let { glyphMap.remove(it) }
+        if (glyphMap.size > MAX_GLYPH_ENTRIES) glyphMap.keys.firstOrNull()?.let { glyphMap.remove(it) }
     }
 }
 
@@ -91,7 +93,7 @@ private fun decodeMissingGlyphDesktop(path: String): CachedGlyph? {
             pixels[i] = (a shl 24) or (r shl 16) or (g shl 8) or b
         }
         val useInk = shouldUseInkMask(pixels, w, h)
-        val aspect = (w.toFloat() / h.toFloat()).coerceIn(0.55f, 6.0f)
+        val aspect = (w.toFloat() / h.toFloat()).coerceIn(0.55f, 16.0f)
         if (!useInk) {
             return@runCatching CachedGlyph(skiaImg.toComposeImageBitmap(), aspect, false, w, h)
         }
@@ -121,6 +123,58 @@ actual fun rememberMissingGlyph(path: String): MissingGlyphAsset? {
         val decoded = withContext(ioDispatcher) { decodeMissingGlyphDesktop(path) }
         if (decoded != null) {
             DesktopBitmapCache.putGlyph(path, decoded)
+            cached = decoded
+        }
+    }
+    return remember(cached) {
+        cached?.let {
+            MissingGlyphAsset(
+                painter = BitmapPainter(it.bitmap),
+                aspectRatio = it.aspectRatio,
+                isInkMask = it.isInkMask,
+                naturalWidth = it.naturalWidth,
+                naturalHeight = it.naturalHeight,
+            )
+        }
+    }
+}
+
+private fun decodePackedGlyphDesktop(packed: PackedGlyph): CachedGlyph? {
+    val w = packed.width
+    val h = packed.height
+    if (w <= 0 || h <= 0) return null
+    return runCatching {
+        val pixels = packedGray4ToInkMaskPixels(packed.gray4, w, h)
+        val info = ImageInfo(w, h, ColorType.BGRA_8888, ColorAlphaType.UNPREMUL)
+        val outBytes = ByteArray(w * h * 4)
+        for (i in pixels.indices) {
+            val p = pixels[i]
+            val idx = i * 4
+            outBytes[idx] = (p and 0xFF).toByte()
+            outBytes[idx + 1] = ((p ushr 8) and 0xFF).toByte()
+            outBytes[idx + 2] = ((p ushr 16) and 0xFF).toByte()
+            outBytes[idx + 3] = ((p ushr 24) and 0xFF).toByte()
+        }
+        val outBmp = Bitmap()
+        outBmp.allocPixels(info)
+        outBmp.installPixels(info, outBytes, w * 4)
+        val masked = Image.makeFromBitmap(outBmp).toComposeImageBitmap()
+        val aspect = (w.toFloat() / h.toFloat()).coerceIn(0.55f, 16.0f)
+        CachedGlyph(masked, aspect, true, w, h)
+    }.getOrNull()
+}
+
+@Composable
+actual fun rememberPackedGlyph(key: String, loader: () -> PackedGlyph?): MissingGlyphAsset? {
+    val cacheKey = "packed:$key"
+    var cached by remember(cacheKey) { mutableStateOf(DesktopBitmapCache.getGlyph(cacheKey)) }
+    LaunchedEffect(cacheKey) {
+        if (cached != null) return@LaunchedEffect
+        val decoded = withContext(ioDispatcher) {
+            loader()?.let { decodePackedGlyphDesktop(it) }
+        }
+        if (decoded != null) {
+            DesktopBitmapCache.putGlyph(cacheKey, decoded)
             cached = decoded
         }
     }

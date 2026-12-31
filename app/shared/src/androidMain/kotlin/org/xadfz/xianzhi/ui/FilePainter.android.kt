@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import kotlinx.coroutines.withContext
+import org.xadfz.xianzhi.db.PackedGlyph
 import org.xadfz.xianzhi.util.ioDispatcher
 
 private class CachedAndroidGlyph(
@@ -26,8 +27,9 @@ private class CachedAndroidGlyph(
 /** 轻量内存 LRU 缓存：避免滚动段落时反复解码同一配图/缺字图 */
 private object AndroidBitmapCache {
     private const val MAX_ENTRIES = 96
+    private const val MAX_GLYPH_ENTRIES = 384
     private val map = LinkedHashMap<String, ImageBitmap>(MAX_ENTRIES, 0.75f, true)
-    private val glyphMap = LinkedHashMap<String, CachedAndroidGlyph>(MAX_ENTRIES, 0.75f, true)
+    private val glyphMap = LinkedHashMap<String, CachedAndroidGlyph>(MAX_GLYPH_ENTRIES, 0.75f, true)
 
     @Synchronized
     fun get(path: String): ImageBitmap? = map[path]
@@ -44,7 +46,7 @@ private object AndroidBitmapCache {
     @Synchronized
     fun putGlyph(path: String, glyph: CachedAndroidGlyph) {
         glyphMap[path] = glyph
-        if (glyphMap.size > MAX_ENTRIES) glyphMap.keys.firstOrNull()?.let { glyphMap.remove(it) }
+        if (glyphMap.size > MAX_GLYPH_ENTRIES) glyphMap.keys.firstOrNull()?.let { glyphMap.remove(it) }
     }
 }
 
@@ -75,7 +77,7 @@ private fun decodeMissingGlyphAndroid(path: String): CachedAndroidGlyph? {
     val pixels = IntArray(w * h)
     src.getPixels(pixels, 0, w, 0, 0, w, h)
     val useInk = shouldUseInkMask(pixels, w, h)
-    val aspect = (w.toFloat() / h.toFloat()).coerceIn(0.55f, 6.0f)
+    val aspect = (w.toFloat() / h.toFloat()).coerceIn(0.55f, 16.0f)
     if (!useInk) {
         val outBmp = src.asImageBitmap()
         return CachedAndroidGlyph(outBmp, aspect, false, w, h)
@@ -94,6 +96,43 @@ actual fun rememberMissingGlyph(path: String): MissingGlyphAsset? {
         val decoded = withContext(ioDispatcher) { decodeMissingGlyphAndroid(path) }
         if (decoded != null) {
             AndroidBitmapCache.putGlyph(path, decoded)
+            cached = decoded
+        }
+    }
+    return remember(cached) {
+        cached?.let {
+            MissingGlyphAsset(
+                painter = BitmapPainter(it.bitmap),
+                aspectRatio = it.aspectRatio,
+                isInkMask = it.isInkMask,
+                naturalWidth = it.naturalWidth,
+                naturalHeight = it.naturalHeight,
+            )
+        }
+    }
+}
+
+private fun decodePackedGlyphAndroid(packed: PackedGlyph): CachedAndroidGlyph? {
+    val w = packed.width
+    val h = packed.height
+    if (w <= 0 || h <= 0) return null
+    val pixels = packedGray4ToInkMaskPixels(packed.gray4, w, h)
+    val out = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
+    val aspect = (w.toFloat() / h.toFloat()).coerceIn(0.55f, 16.0f)
+    return CachedAndroidGlyph(out.asImageBitmap(), aspect, true, w, h)
+}
+
+@Composable
+actual fun rememberPackedGlyph(key: String, loader: () -> PackedGlyph?): MissingGlyphAsset? {
+    val cacheKey = "packed:$key"
+    var cached by remember(cacheKey) { mutableStateOf(AndroidBitmapCache.getGlyph(cacheKey)) }
+    LaunchedEffect(cacheKey) {
+        if (cached != null) return@LaunchedEffect
+        val decoded = withContext(ioDispatcher) {
+            loader()?.let { decodePackedGlyphAndroid(it) }
+        }
+        if (decoded != null) {
+            AndroidBitmapCache.putGlyph(cacheKey, decoded)
             cached = decoded
         }
     }

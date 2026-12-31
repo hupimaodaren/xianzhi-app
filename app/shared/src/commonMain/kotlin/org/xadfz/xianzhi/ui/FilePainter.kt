@@ -2,6 +2,7 @@ package org.xadfz.xianzhi.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.painter.Painter
+import org.xadfz.xianzhi.db.PackedGlyph
 
 /** 从本地绝对路径异步解码图片；不存在或解码失败返回 null。 */
 @Composable
@@ -66,6 +67,32 @@ internal fun shouldUseInkMask(pixels: IntArray, width: Int, height: Int): Boolea
 /** 从本地缺字小图路径解码并转为透明墨迹蒙版（含内存 LRU 缓存）。 */
 @Composable
 expect fun rememberMissingGlyph(path: String): MissingGlyphAsset?
+
+/** 从数据库内置 4-bit 灰度压缩小图解码为透明墨迹蒙版（含内存 LRU 缓存）。 */
+@Composable
+expect fun rememberPackedGlyph(key: String, loader: () -> PackedGlyph?): MissingGlyphAsset?
+
+/**
+ * 将 `PackedGlyph` 的 4-bit 灰度字节数组（每字节 2 像素，高 4 位在前，0=黑、15=白）
+ * 解包为 ARGB_8888 并转换为透明抗锯齿墨迹蒙版像素数组。
+ */
+internal fun packedGray4ToInkMaskPixels(gray4: ByteArray, width: Int, height: Int): IntArray {
+    val total = width * height
+    val pixels = IntArray(total)
+    for (i in 0 until total) {
+        val byteIdx = i ushr 1
+        if (byteIdx >= gray4.size) {
+            pixels[i] = 0xFFFFFFFF.toInt()
+            continue
+        }
+        val b = gray4[byteIdx].toInt() and 0xFF
+        val q = if ((i and 1) == 0) (b ushr 4) else (b and 0x0F)
+        val lum = q * 17
+        pixels[i] = (0xFF shl 24) or (lum shl 16) or (lum shl 8) or lum
+    }
+    convertToInkMaskPixels(pixels, width, height)
+    return pixels
+}
 
 /**
  * 通用像素去底算法（ARGB_8888 数组原地处理）：

@@ -25,6 +25,13 @@ import org.xadfz.xianzhi.util.cpuCoreCount
 class Queries(private val db: Db) {
 
     private val bodies = BodyReader(db)
+    private val inlineGlyphs = InlineGlyphReader(db)
+
+    /** 某图片是否已打包进数据库内置的 `inline_glyphs` 行内小图表 */
+    fun hasInlineGlyph(name: String): Boolean = inlineGlyphs.has(name)
+
+    /** 读取数据库内置的 4-bit 灰度压缩行内小图；不存在返回 null */
+    fun readInlineGlyph(name: String): PackedGlyph? = inlineGlyphs.read(name)
 
     /** 最近一次全库扫描的结果缓存：countHits → search → searchPage 连续调用只扫一次 */
     @Volatile
