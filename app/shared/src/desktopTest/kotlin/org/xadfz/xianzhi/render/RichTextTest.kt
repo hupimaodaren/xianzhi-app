@@ -276,4 +276,10 @@ class RichTextTest {
         """.trimIndent()
         assertEquals(null, parseTableParagraph(para))
     }
+
+    @Test
+    fun stripsTrailingMarkdownHorizontalRuleInSplitParagraphs() {
+        val body = "第一段正文。\n\n第二段正文。\n\n---"
+        assertEquals(listOf("第一段正文。", "第二段正文。"), splitParagraphs(body))
+    }
 }

@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,6 +71,14 @@ fun ParagraphBlock(
     val imageOnly = remember(paragraph) { soleImage(paragraph) }
     if (imageOnly != null) {
         BlockImage(imageOnly, container)
+        return
+    }
+    if (paragraph.trim() == "---") {
+        HorizontalDivider(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            thickness = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
         return
     }
     val parsedTable = remember(paragraph) { parseTableParagraph(paragraph) }
@@ -359,17 +368,21 @@ private fun RenderedTable(
     }
 
     val scrollState = rememberScrollState()
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp)
-            .horizontalScroll(scrollState),
+            .padding(vertical = 8.dp),
     ) {
-        Column(
+        Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(4.dp))
-                .border(1.dp, borderColor, RoundedCornerShape(4.dp)),
+                .fillMaxWidth()
+                .horizontalScroll(scrollState),
         ) {
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .border(1.dp, borderColor, RoundedCornerShape(4.dp)),
+            ) {
             var bodyRowIdx = 0
             for ((rowIdx, row) in table.rows.withIndex()) {
                 val bg = when {
@@ -440,6 +453,17 @@ private fun RenderedTable(
                     )
                 }
             }
+        }
+        }
+        if (scrollState.maxValue > 0) {
+            Text(
+                text = "← 左右滑动查看完整表格 →",
+                style = TextStyle(
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                ),
+                modifier = Modifier.padding(top = 4.dp),
+            )
         }
     }
 }

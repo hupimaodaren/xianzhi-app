@@ -150,11 +150,15 @@ fun splitParagraphParts(
 
 /**
  * 正文按 \n\n 拆为非空段落。
- * 若相邻两段同属同一 Unicode 框线表（部分志书行间被空行打断），自动合并为同一段落，
- * 以便表格渲染器将其作为一张完整表格渲染。
+ * - 自动过滤文末残留的 Markdown 分隔线（`---`，见于新版西安市志及各区年鉴近 2 万篇条目）；
+ * - 若相邻两段同属同一 Unicode 框线表（部分志书行间被空行打断），自动合并为同一段落，
+ *   以便表格渲染器将其作为一张完整表格渲染。
  */
 fun splitParagraphs(body: String): List<String> {
-    val raw = body.split("\n\n").map { it.trim() }.filter { it.isNotEmpty() }
+    val raw = body.split("\n\n").map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
+    while (raw.isNotEmpty() && raw.last() == "---") {
+        raw.removeAt(raw.lastIndex)
+    }
     if (raw.size <= 1) return raw
     val merged = ArrayList<String>(raw.size)
     for (p in raw) {
