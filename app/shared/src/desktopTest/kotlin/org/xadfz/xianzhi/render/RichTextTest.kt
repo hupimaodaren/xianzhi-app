@@ -215,4 +215,65 @@ class RichTextTest {
         assertEquals(listOf("县 名", "产量(斤)", "备 注"), t.rows[0].cells.map { it.text })
         assertEquals(listOf("留 坝", "630000", "铁矿三家"), t.rows[1].cells.map { it.text })
     }
+
+    @Test
+    fun parsesBorderlessWhitespaceStatisticalTable() {
+        val para = """
+            　  表1.1　　  历年人口增长速度
+            　  年  份　　  总人口(万人)　　 年均递增速度
+            　  1949　　　　 249.19
+            　  1952　　　　 273.50　　　　　  3.51％
+            　  1957　　　　 325.62　　　　　  3.54％
+            　  1965　　　　 412.33　　　　　  3.00％
+        """.trimIndent()
+        val t = parseTableParagraph(para)!!
+        assertEquals(3, t.colCount)
+        assertEquals(5, t.rows.size)
+        assertEquals(true, t.rows[0].isHeader)
+        assertEquals(false, t.rows[1].isHeader)
+        assertEquals("表1.1　　  历年人口增长速度", t.leadingText)
+        assertEquals(listOf("1952", "273.50", "3.51％"), t.rows[2].cells.map { it.text })
+    }
+
+    @Test
+    fun parsesBorderlessRosterWithContinuationFolding() {
+        val para = """
+            序号　　 线别　  站  名  站中心里程　 等级  股道数  建站时间　　　 备注
+            　　　　　　　　　　　　  (公里+米)
+              1　　  陇海　  太  要  931+360　　　 4　　  5　　　  1960
+              2　　  陇海　  潼  关  944+980　　　 3　　  5　  老站1931
+            　　　　　　　　　　　　　　　　　　　　　　　　　 新站1960
+              3　　  陇海　  孟  塬  956+593　　　 2　　  26　　　 1960
+        """.trimIndent()
+        val t = parseTableParagraph(para)!!
+        assertEquals(true, t.rows[0].isHeader)
+        assertEquals(true, t.rows[1].isHeader)
+        val tongguan = t.rows.first { row -> row.cells.any { "潼" in it.text } }
+        assertEquals(true, tongguan.cells.any { "老站1931\n新站1960" in it.text })
+    }
+
+    @Test
+    fun doesNotMarkDataOnlyBorderlessChunkAsHeader() {
+        val para = """
+            上　　海　　  2499.1　　  3050.2　　  2245.5
+            江　　苏　　  5233.0　　  6496.0　　  4011.6
+            浙　　江　　  4740.3　　  5756.2　　  3198.5
+            安　　徽　　  1418.7　　  1919.4　　  1184.5
+        """.trimIndent()
+        val t = parseTableParagraph(para)!!
+        assertEquals(4, t.colCount)
+        assertEquals(false, t.rows[0].isHeader)
+    }
+
+    @Test
+    fun rejectsEditorialCommitteeNameGrids() {
+        val para = """
+            (以姓氏笔画为序)
+                习  琳    王  新    王小彦    王少民    王作权
+                王彦平    韦林珍    牛玉民    毛西康    田  桦
+                付小青    刘玉平    孙亚政    杨文礼    杨发民
+                李承宗    李鸿义    李润乾    李瑞林    辛建民
+        """.trimIndent()
+        assertEquals(null, parseTableParagraph(para))
+    }
 }
