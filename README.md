@@ -7,17 +7,19 @@
 - **建设单位**：西安地名协会
 - **技术栈**：Kotlin Multiplatform + Compose Multiplatform（Material 3）
 - **支持平台**：Android · Windows · macOS（Apple Silicon 原生）
-- **最新版本**：[**v0.10.1**](https://github.com/hupimaodaren/xianzhi-app/releases/tag/v0.10.1)
+- **最新版本**：[**v0.11.0**](https://github.com/hupimaodaren/xianzhi-app/releases/tag/v0.11.0)
 
 ---
 
 ## 核心特性
 
 - **开箱即用，全离线运行**：完整数据库与缺字小图全部内置在安装包内，无需联网、无需单独下载数据文件。
-- **0.3 秒全库全文检索**：基于 SQLite v2 分块 zlib 压缩 + Boyer-Moore-Horspool 字节匹配 + 多核并发扫描，14.8 万篇全文检索约 0.3 秒出结果；按书目大类分组、分类头吸附，点击结果直达正文并居中高亮关键词。
-- **学术期刊编辑风排版（浅色宣纸 / 深色夜读）**：支持「Aa 排版」快捷浮层实时调节字号（14–28sp）、行距、主题与字体；自动记忆阅读进度、支持桌面方向键翻篇与长按/拖拽复制。
-- **生僻字与原书配图完整呈现**：
-  - 内置 **Noto Sans SC + Plangothic（遍黑体）** 精简全字库字体（SIL OFL 1.1，6.64 MB），覆盖全库 CJK Ext A–G 生僻字（如 `𰛴`、`𰻞`、`𪨷`、`𫭼`、`㠇`、`㸐`），可一键切换系统默认字体；
+- **0.3 秒全库全文检索**：基于 SQLite v2 分块 zlib 压缩 + Boyer-Moore-Horspool 字节匹配 + 多核并发扫描，14.8 万篇全文检索约 0.3 秒出结果；支持**空格多关键词 AND 组合检索**（如 `西安 城墙`）、按书目大类分组、分类头吸附，摘要自动清理表格框线与内嵌标记，点击结果直达正文并居中高亮。
+- **学术期刊编辑风排版（浅色宣纸 / 深色夜读）**：支持「Aa 排版」快捷浮层实时调节字号（14–28sp）、行距、主题与字体；内置 **`Cmd/Ctrl+F` 篇内查找栏**（逐处跳转）、2dp 阅读进度细线、回顶按钮、大部头书目目录树实时筛选，并自动记忆阅读进度与支持桌面快捷键。
+- **原生志书表格排版（4.7 万+ 表格）**：自动解析并原生渲染 Unicode 框线表（含多级合并表头 `colSpan` 与无外框三线表）、Markdown 管道表及无框空白对齐统计表，双主题自适应、支持宽表横向滚动与单元格内关键词高亮。
+- **生僻字、悼念黑框与原书配图完整呈现**：
+  - 内置 **Noto Sans SC + Plangothic + BabelStone Han** 精简全字库字体（SIL OFL 1.1，22,389 码位），完整覆盖全库 CJK Ext A–I 生僻字（如 `𰛴`、`𰻞`、`𪨷`、`𫭼`、`㠇`、`㸐`），可一键切换系统默认字体；
+  - 编委/人物名单中的悼念黑框（含 `⟦box:姓名⟧` 与文本拼框）以原生行内细框渲染，检索与复制均保留原名；
   - 缺字小图自适应去扫描纸底转透明墨迹蒙版，按真实宽高比随字号等比缩放，浅/深主题无底框融合；
   - 带图版支持独段与图文混排块级配图自动拆分、撑满显示与点击放大，句中符号/古字小图按行内字图自然嵌排；上游残缺标签自动兜底为柔和 `□` 占位。
 - **收藏合集与阅读历史**：支持自定义合集分组管理（新建/重命名/删除/筛选）与最近 200 条阅读记录续读。
@@ -38,23 +40,23 @@
 
 ## 下载
 
-最新版本：[**v0.10.1**](https://github.com/hupimaodaren/xianzhi-app/releases/tag/v0.10.1)（数据已全部内置，直接安装即可使用）
+最新版本：[**v0.11.0**](https://github.com/hupimaodaren/xianzhi-app/releases/tag/v0.11.0)（数据已全部内置，直接安装即可使用）
 
 | 平台 | 纯文字版 | 完整图文版 |
 |---|---|---|
-| **Android**（API 24+） | `xianzhi-0.10.1-android-text.apk` | `xianzhi-0.10.1-android-image.apk` |
-| **Windows 安装程序**（64 位） | `xianzhi-0.10.1-windows-text.exe` | `xianzhi-0.10.1-windows-image.exe` |
-| **Windows 便携免安装**（64 位） | `xianzhi-0.10.1-windows-text-portable.zip` | `xianzhi-0.10.1-windows-image-portable.zip` |
-| **macOS**（Apple Silicon） | `xianzhi-0.10.1-macos-arm64.dmg` | — |
+| **Android**（API 24+） | `xianzhi-0.11.0-android-text.apk` | `xianzhi-0.11.0-android-image.apk` |
+| **Windows 安装程序**（64 位） | `xianzhi-0.11.0-windows-text.exe` | `xianzhi-0.11.0-windows-image.exe` |
+| **Windows 便携免安装**（64 位） | `xianzhi-0.11.0-windows-text-portable.zip` | `xianzhi-0.11.0-windows-image-portable.zip` |
+| **macOS**（Apple Silicon） | `xianzhi-0.11.0-macos-arm64.dmg` | — |
 
 同 Release 附带 `SHA256SUMS.txt`，可通过以下命令校验文件完整性：
 
 ```bash
 # macOS / Linux
-shasum -a 256 xianzhi-0.10.1-macos-arm64.dmg
+shasum -a 256 xianzhi-0.11.0-macos-arm64.dmg
 
 # Windows PowerShell
-Get-FileHash xianzhi-0.10.1-windows-text.exe -Algorithm SHA256
+Get-FileHash xianzhi-0.11.0-windows-text.exe -Algorithm SHA256
 ```
 
 ---
@@ -87,7 +89,7 @@ Get-FileHash xianzhi-0.10.1-windows-text.exe -Algorithm SHA256
 3. 系统要求：Android 7.0（API 24）及以上。
 
 ### macOS
-1. 下载 `xianzhi-0.10.1-macos-arm64.dmg`，双击打开并将「西安志」拖入「应用程序」。
+1. 下载 `xianzhi-0.11.0-macos-arm64.dmg`，双击打开并将「西安志」拖入「应用程序」。
 2. 因未做 Apple 公证，首次启动若被 Gatekeeper 拦截，请在「系统设置 → 隐私与安全性」底部点击「仍要打开」，或右键图标选择「打开」。
 3. 用户设置与收藏数据存放在 `~/Library/Application Support/xianzhi`。
 4. 系统要求：macOS 11+，Apple Silicon 原生运行（Intel Mac 需 Rosetta 2）。
@@ -161,6 +163,7 @@ data/             # 本地开发数据工作区（不入 git，含 xianzhi.db �
 
 ## 更新日志
 
+- **v0.11.0**：新增原生志书表格渲染引擎（覆盖全库 47,109 张 Unicode 框线表、多级合并表头、无外框三线表、Markdown 管道表及无框空白对齐表）；扩充全字库字体至 22,389 码位（新增 BabelStone Han）并将缺字图由 2,798 清理至 1,716 张；新增 `⟦box:姓名⟧` 与文本拼框悼念黑框原生渲染；支持空格多关键词 AND 组合检索、摘要净化与多词高亮；阅读页新增 `Cmd/Ctrl+F` 篇内查找栏、快捷键、阅读进度线与回顶按钮；大部头目录树新增实时筛选栏；自动过滤 19,956 篇文末残留 `---`。
 - **v0.10.1**：修复带图版图文混排/连排配图退化为 `［配图］` 的问题（覆盖全库 6,254 篇）；句中行内符号/生僻字小图支持从带图版 `content_images/` 自动内嵌渲染；App 端兜底清洗全库 5 种残缺 `<IMG>`/`OLDSRC` 标签为柔和 `□`；修补 `data-v3` 主库中《第一卷·总类》44 处核实缺字（含 32 处「𰛴河」`U+306F4`）；全面重写 README。
 - **v0.10.0**：桌面端零依赖内置本地 HTTP MCP 服务（`127.0.0.1:8765/mcp`），开放 6 个只读地方志查询工具，设置页支持一键开关、端口切换与复制配置 JSON。
 - **v0.9.0**：基于 Stitch Option 3 学术期刊编辑风全面重构六大页面视觉层次与留白节奏。

@@ -630,7 +630,7 @@ private fun AboutCard(stats: Pair<Int, Int>?) {
                 )
             }
             Text(
-                "版权声明：正文及配图著作权归西安市地方志办公室及各编纂单位所有，仅供个人学习研究使用，转载请注明出处。软件代码以 MIT 协议开源；内置全字库字体基于 Noto Sans SC 与 Plangothic（SIL OFL 1.1）。",
+                "版权声明：正文及配图著作权归西安市地方志办公室及各编纂单位所有，仅供个人学习研究使用，转载请注明出处。软件代码以 MIT 协议开源；内置全字库字体基于 Noto Sans SC、Plangothic 与 BabelStone Han（SIL OFL 1.1）。",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.outline,
             )
