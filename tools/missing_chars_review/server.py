@@ -12,24 +12,37 @@ from pathlib import Path
 TOOL_DIR = Path(__file__).resolve().parent
 ROOT = TOOL_DIR.parents[1]
 MISSING_DIR = ROOT / "data" / "missing_chars"
+FONT_FILE = ROOT / "app" / "shared" / "src" / "commonMain" / "resources" / "fonts" / "xianzhi_cjk.ttf"
 INDEX_JSON = TOOL_DIR / "index_data.json"
 ANNOTATIONS_JSON = TOOL_DIR / "annotations.json"
 INDEX_HTML = TOOL_DIR / "index.html"
+AUDIT_HTML = TOOL_DIR / "audit.html"
+AUDIT_DATA_JSON = TOOL_DIR / "audit_data.json"
+AUDIT_FEEDBACK_JSON = TOOL_DIR / "audit_feedback.json"
+AUDIT_IMG_DIR = TOOL_DIR / "audit_orig" / "imgs"
 
 
-def load_annotations() -> dict:
-    if ANNOTATIONS_JSON.exists():
+def load_json_file(path: Path) -> dict:
+    if path.exists():
         try:
-            return json.loads(ANNOTATIONS_JSON.read_text(encoding="utf-8"))
+            return json.loads(path.read_text(encoding="utf-8"))
         except Exception:
             return {}
     return {}
 
 
-def save_annotations(data: dict) -> None:
-    tmp = ANNOTATIONS_JSON.with_suffix(".json.tmp")
+def save_json_file(path: Path, data: dict) -> None:
+    tmp = path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, ANNOTATIONS_JSON)
+    os.replace(tmp, path)
+
+
+def load_annotations() -> dict:
+    return load_json_file(ANNOTATIONS_JSON)
+
+
+def save_annotations(data: dict) -> None:
+    save_json_file(ANNOTATIONS_JSON, data)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -54,6 +67,95 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+
+        if path in ("/audit", "/audit.html"):
+            if not AUDIT_HTML.exists():
+                self.send_error(404)
+                return
+            raw = AUDIT_HTML.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+
+        if path == "/font/xianzhi_cjk.ttf":
+            if not FONT_FILE.exists():
+                self.send_error(404)
+                return
+            raw = FONT_FILE.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "font/ttf")
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+
+        if path == "/api/audit_data":
+            audit_data = load_json_file(AUDIT_DATA_JSON)
+            self._send_json(
+                {
+                    "meta": audit_data.get("meta", {}),
+                    "items": audit_data.get("items", []),
+                    "feedback": load_json_file(AUDIT_FEEDBACK_JSON),
+                }
+            )
+            return
+
+        if path == "/api/audit_export":
+            audit_data = load_json_file(AUDIT_DATA_JSON)
+            fb = load_json_file(AUDIT_FEEDBACK_JSON)
+            flagged = []
+            for item in audit_data.get("items", []):
+                entry = fb.get(item["id"])
+                if entry and entry.get("wrong"):
+                    flagged.append(
+                        {
+                            "id": item["id"],
+                            "files": item["files"],
+                            "old_replacement": item["replacement"],
+                            "note": (entry.get("note") or "").strip(),
+                            "occurrences": item["occurrences"],
+                            "sample": item["contexts"][0] if item.get("contexts") else "",
+                        }
+                    )
+            export_obj = {
+                "flagged_count": len(flagged),
+                "flagged_items": flagged,
+            }
+            raw = json.dumps(export_obj, ensure_ascii=False, indent=2).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header(
+                "Content-Disposition", 'attachment; filename="audit_corrections.json"'
+            )
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+
+        if path.startswith("/audit_img/"):
+            fn = urllib.parse.unquote(path[11:])
+            if "/" in fn or "\\" in fn or ".." in fn:
+                self.send_error(403)
+                return
+            img_path = AUDIT_IMG_DIR / fn
+            if not img_path.is_file():
+                img_path = MISSING_DIR / fn
+            if not img_path.is_file():
+                self.send_error(404)
+                return
+            raw = img_path.read_bytes()
+            ctype, _ = mimetypes.guess_type(str(img_path))
+            self.send_response(200)
+            self.send_header("Content-Type", ctype or "application/octet-stream")
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "public, max-age=86400")
             self.end_headers()
             self.wfile.write(raw)
             return
@@ -127,11 +229,28 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)
+        length = int(self.headers.get("Content-Length", "0"))
+        body = json.loads(self.rfile.read(length).decode("utf-8"))
+
+        if parsed.path == "/api/audit_save":
+            fb = load_json_file(AUDIT_FEEDBACK_JSON)
+            item_id = body.get("id")
+            if item_id:
+                wrong = bool(body.get("wrong"))
+                note = (body.get("note") or "").strip()
+                if not wrong and not note:
+                    fb.pop(item_id, None)
+                else:
+                    fb[item_id] = {"wrong": wrong, "note": note}
+                save_json_file(AUDIT_FEEDBACK_JSON, fb)
+                self._send_json({"ok": True, "flagged": sum(1 for v in fb.values() if v.get("wrong"))})
+                return
+            self._send_json({"ok": False, "error": "missing id"}, status=400)
+            return
+
         if parsed.path != "/api/save":
             self.send_error(404)
             return
-        length = int(self.headers.get("Content-Length", "0"))
-        body = json.loads(self.rfile.read(length).decode("utf-8"))
         anns = load_annotations()
 
         h = body.get("hash")

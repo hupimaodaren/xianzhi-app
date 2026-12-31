@@ -4,6 +4,13 @@ scripts/
 tools/missing_chars_review/index_data.json
 tools/missing_chars_review/annotations.json
 tools/missing_chars_review/categorized/
+tools/missing_chars_review/audit_orig/
+tools/missing_chars_review/audit_data.json
+tools/missing_chars_review/audit_feedback.json
+tools/font_expand/.venv/
+tools/font_expand/*.ttf
+tools/font_expand/*.ttf.bak
+tools/font_expand/IDS.txt
 # 但 GitHub Actions 使用的辅助脚本需要入库
 !.github/scripts/
 

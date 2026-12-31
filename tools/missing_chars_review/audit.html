@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>西安志 · 已替换生僻字核对工具</title>
+<style>
+  @font-face {
+    font-family: "XianzhiCJK";
+    src: url("/font/xianzhi_cjk.ttf") format("truetype");
+    font-display: swap;
+  }
+  :root {
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --border: #e2e5ec;
+    --text: #1f2329;
+    --muted: #646a73;
+    --accent: #2563eb;
+    --danger: #dc2626;
+    --danger-bg: #fef2f2;
+    --danger-border: #fca5a5;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+    line-height: 1.5;
+  }
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: #fff;
+    border-bottom: 1px solid var(--border);
+    padding: 12px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  }
+  .title-block h1 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+  }
+  .title-block .sub {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .controls input[type="search"] {
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 13px;
+    width: 210px;
+  }
+  .tab-btn, .btn {
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #fff;
+    color: var(--text);
+    font-size: 13px;
+    cursor: pointer;
+    text-decoration: none;
+  }
+  .tab-btn.active {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+  .btn.primary {
+    background: var(--danger);
+    color: #fff;
+    border-color: var(--danger);
+    font-weight: 600;
+  }
+  .btn:hover, .tab-btn:hover { opacity: 0.9; }
+  main {
+    max-width: 1460px;
+    margin: 16px auto 48px;
+    padding: 0 16px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    gap: 12px;
+  }
+  .card {
+    background: var(--card);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    transition: border-color 0.12s, background 0.12s;
+  }
+  .card.wrong {
+    background: var(--danger-bg);
+    border-color: var(--danger-border);
+  }
+  .compare-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .glyph-box {
+    width: 72px;
+    height: 72px;
+    border: 1px solid #d7dce5;
+    border-radius: 8px;
+    background: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+  .glyph-box img {
+    max-width: 64px;
+    max-height: 64px;
+    min-width: 34px;
+    image-rendering: pixelated;
+    object-fit: contain;
+  }
+  .arrow {
+    font-size: 18px;
+    color: var(--muted);
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+  .rendered-box {
+    min-width: 72px;
+    height: 72px;
+    padding: 0 8px;
+    border: 1px solid #d7dce5;
+    border-radius: 8px;
+    background: #fafbfc;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: "XianzhiCJK", "Plangothic P1", "Plangothic P2", sans-serif;
+    font-size: 46px;
+    line-height: 1;
+    color: #111;
+    flex-shrink: 0;
+  }
+  .rendered-box.multi {
+    font-size: 24px;
+    max-width: 140px;
+    word-break: break-all;
+    text-align: center;
+  }
+  .rendered-box.empty {
+    font-size: 13px;
+    color: var(--muted);
+    font-family: sans-serif;
+  }
+  .meta-col {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .meta-col .codepoints {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #334155;
+    font-size: 11px;
+    word-break: break-all;
+  }
+  .meta-col .counts {
+    margin-top: 3px;
+  }
+  .ctx {
+    font-size: 12.5px;
+    color: #374151;
+    background: #f8fafc;
+    border: 1px solid #eef0f4;
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-family: "XianzhiCJK", -apple-system, sans-serif;
+    word-break: break-all;
+    max-height: 64px;
+    overflow-y: auto;
+  }
+  .ctx mark {
+    background: #fef08a;
+    color: #111;
+    padding: 0 2px;
+    border-radius: 2px;
+    font-weight: 600;
+  }
+  .action-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 2px;
+  }
+  .flag-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--danger);
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+  }
+  .flag-label input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--danger);
+    cursor: pointer;
+  }
+  .note-input {
+    flex: 1;
+    min-width: 0;
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 13px;
+    font-family: "XianzhiCJK", -apple-system, sans-serif;
+    background: #fff;
+  }
+  .note-input:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  .pager {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+    margin: 20px 0 8px;
+    font-size: 13px;
+  }
+  .toast {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    background: #111827;
+    color: #fff;
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    opacity: 0;
+    transition: opacity 0.2s;
+    pointer-events: none;
+  }
+  .toast.show { opacity: 0.92; }
+</style>
+</head>
+<body>
+<header>
+  <div class="title-block">
+    <h1>西安志 · 已替换生僻字核对（原图 vs 扩展字体渲染）</h1>
+    <div class="sub" id="statsLine">正在加载数据…</div>
+  </div>
+  <div class="controls">
+    <input type="search" id="searchBox" placeholder="搜索字 / 码位 / 书名 / 上下文…" />
+    <button class="tab-btn active" data-filter="all">全部</button>
+    <button class="tab-btn" data-filter="single">单字汉字</button>
+    <button class="tab-btn" data-filter="other">多字/符号/删图</button>
+    <button class="tab-btn" data-filter="flagged">仅看已标有误 (<span id="flaggedCount">0</span>)</button>
+    <a class="btn primary" href="/api/audit_export" download="audit_corrections.json">导出纠错 JSON</a>
+    <a class="btn" href="/">返回未处理标注</a>
+  </div>
+</header>
+
+<main>
+  <div class="pager" id="pagerTop"></div>
+  <div class="grid" id="grid"></div>
+  <div class="pager" id="pagerBottom"></div>
+</main>
+<div class="toast" id="toast">已自动保存</div>
+
+<script>
+let allItems = [];
+let feedback = {};
+let currentFilter = "all";
+let searchQuery = "";
+let page = 1;
+const PAGE_SIZE = 80;
+let toastTimer = null;
+
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 1200);
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function codepointsOf(str) {
+  if (!str) return "(已删除)";
+  return Array.from(str).map(ch => "U+" + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")).join(" ");
+}
+
+function isSingleHanzi(str) {
+  const arr = Array.from(str || "");
+  if (arr.length !== 1) return false;
+  const cp = arr[0].codePointAt(0);
+  return cp >= 0x3000;
+}
+
+function updateStats() {
+  const flagged = Object.values(feedback).filter(v => v && v.wrong).length;
+  document.getElementById("flaggedCount").textContent = flagged;
+  const totalFiles = allItems.reduce((a, x) => a + x.files.length, 0);
+  document.getElementById("statsLine").textContent =
+    `共 ${allItems.length} 组（${totalFiles} 张原图），右侧统一使用扩展后的 xianzhi_cjk.ttf 渲染 · 已标有误 ${flagged} 组（勾选或填写备注自动保存）`;
+}
+
+function getFiltered() {
+  const q = searchQuery.trim().toLowerCase();
+  return allItems.filter(it => {
+    const fb = feedback[it.id] || {};
+    if (currentFilter === "flagged" && !fb.wrong) return false;
+    if (currentFilter === "single" && !isSingleHanzi(it.replacement)) return false;
+    if (currentFilter === "other" && isSingleHanzi(it.replacement)) return false;
+    if (q) {
+      const hay = (it.replacement + " " + codepointsOf(it.replacement) + " " + (it.contexts || []).join(" ") + " " + it.files.join(" ") + " " + (fb.note || "")).toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+async function saveOne(id, wrong, note) {
+  if (!wrong && !note.trim()) {
+    delete feedback[id];
+  } else {
+    feedback[id] = { wrong: !!wrong, note: note.trim() };
+  }
+  updateStats();
+  try {
+    await fetch("/api/audit_save", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, wrong: !!wrong, note: note.trim() }),
+    });
+    showToast("已保存");
+  } catch (e) {
+    showToast("保存失败: " + e.message);
+  }
+}
+
+function renderPager(el, totalPages, totalCount) {
+  if (totalPages <= 1) {
+    el.innerHTML = `<span>共 ${totalCount} 组</span>`;
+    return;
+  }
+  el.innerHTML = `
+    <button class="btn" ${page <= 1 ? "disabled" : ""} onclick="goPage(${page - 1})">上一页</button>
+    <span>第 ${page} / ${totalPages} 页（共 ${totalCount} 组）</span>
+    <button class="btn" ${page >= totalPages ? "disabled" : ""} onclick="goPage(${page + 1})">下一页</button>
+  `;
+}
+
+function goPage(p) {
+  page = p;
+  render();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function render() {
+  const list = getFiltered();
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+  if (page > totalPages) page = totalPages;
+  const slice = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  renderPager(document.getElementById("pagerTop"), totalPages, list.length);
+  renderPager(document.getElementById("pagerBottom"), totalPages, list.length);
+
+  const grid = document.getElementById("grid");
+  grid.innerHTML = "";
+
+  for (const it of slice) {
+    const fb = feedback[it.id] || { wrong: false, note: "" };
+    const card = document.createElement("div");
+    card.className = "card" + (fb.wrong ? " wrong" : "");
+
+    const rep = it.replacement || "";
+    const chars = Array.from(rep);
+    const renderedClass = !rep ? "rendered-box empty" : (chars.length > 1 ? "rendered-box multi" : "rendered-box");
+    const renderedText = rep ? escapeHtml(rep) : "(已删除)";
+
+    const ctxRaw = (it.contexts && it.contexts[0]) ? it.contexts[0] : "";
+    const ctxHtml = escapeHtml(ctxRaw).replace(/【([^】]*)】/g, "<mark>$1</mark>");
+
+    card.innerHTML = `
+      <div class="compare-row">
+        <div class="glyph-box" title="原图: ${escapeHtml(it.files[0])}">
+          <img src="/audit_img/${encodeURIComponent(it.files[0])}" loading="lazy" alt="" />
+        </div>
+        <div class="arrow">→</div>
+        <div class="${renderedClass}" title="xianzhi_cjk.ttf 渲染结果">${renderedText}</div>
+        <div class="meta-col">
+          <div class="codepoints">${escapeHtml(codepointsOf(rep))}</div>
+          <div class="counts">原图 ${it.files.length} 张 · 共 ${it.occurrences} 处</div>
+          <div class="counts" style="font-size:11px;opacity:.8">${escapeHtml(it.files[0])}</div>
+        </div>
+      </div>
+      <div class="ctx">${ctxHtml || "(无上下文)"}</div>
+      <div class="action-row">
+        <label class="flag-label">
+          <input type="checkbox" class="wrong-cb" ${fb.wrong ? "checked" : ""} />
+          识别有误
+        </label>
+        <input type="text" class="note-input" placeholder="填入正确字 / 拆字说明（如：左目右昬 / 保留原图）" value="${escapeHtml(fb.note || "")}" />
+      </div>
+    `;
+
+    const cb = card.querySelector(".wrong-cb");
+    const inp = card.querySelector(".note-input");
+    let debounce = null;
+
+    cb.addEventListener("change", () => {
+      card.classList.toggle("wrong", cb.checked);
+      saveOne(it.id, cb.checked, inp.value);
+    });
+    inp.addEventListener("input", () => {
+      if (inp.value.trim() && !cb.checked) {
+        cb.checked = true;
+        card.classList.add("wrong");
+      }
+      clearTimeout(debounce);
+      debounce = setTimeout(() => saveOne(it.id, cb.checked, inp.value), 350);
+    });
+
+    grid.appendChild(card);
+  }
+}
+
+document.querySelectorAll(".tab-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    currentFilter = btn.dataset.filter;
+    page = 1;
+    render();
+  });
+});
+
+document.getElementById("searchBox").addEventListener("input", e => {
+  searchQuery = e.target.value;
+  page = 1;
+  render();
+});
+
+fetch("/api/audit_data")
+  .then(r => r.json())
+  .then(data => {
+    allItems = data.items || [];
+    feedback = data.feedback || {};
+    updateStats();
+    render();
+  })
+  .catch(err => {
+    document.getElementById("statsLine").textContent = "加载失败: " + err;
+  });
+</script>
+</body>
+</html>
