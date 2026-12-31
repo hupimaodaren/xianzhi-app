@@ -15,7 +15,13 @@ import androidx.compose.ui.graphics.painter.Painter
 import kotlinx.coroutines.withContext
 import org.xadfz.xianzhi.util.ioDispatcher
 
-private class CachedAndroidGlyph(val bitmap: ImageBitmap, val aspectRatio: Float)
+private class CachedAndroidGlyph(
+    val bitmap: ImageBitmap,
+    val aspectRatio: Float,
+    val isInkMask: Boolean,
+    val naturalWidth: Int,
+    val naturalHeight: Int,
+)
 
 /** 轻量内存 LRU 缓存：避免滚动段落时反复解码同一配图/缺字图 */
 private object AndroidBitmapCache {
@@ -68,11 +74,16 @@ private fun decodeMissingGlyphAndroid(path: String): CachedAndroidGlyph? {
     }
     val pixels = IntArray(w * h)
     src.getPixels(pixels, 0, w, 0, 0, w, h)
+    val useInk = shouldUseInkMask(pixels, w, h)
+    val aspect = (w.toFloat() / h.toFloat()).coerceIn(0.55f, 6.0f)
+    if (!useInk) {
+        val outBmp = src.asImageBitmap()
+        return CachedAndroidGlyph(outBmp, aspect, false, w, h)
+    }
     src.recycle()
     convertToInkMaskPixels(pixels, w, h)
     val out = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
-    val aspect = (w.toFloat() / h.toFloat()).coerceIn(0.65f, 6.0f)
-    return CachedAndroidGlyph(out.asImageBitmap(), aspect)
+    return CachedAndroidGlyph(out.asImageBitmap(), aspect, true, w, h)
 }
 
 @Composable
@@ -86,5 +97,15 @@ actual fun rememberMissingGlyph(path: String): MissingGlyphAsset? {
             cached = decoded
         }
     }
-    return remember(cached) { cached?.let { MissingGlyphAsset(BitmapPainter(it.bitmap), it.aspectRatio) } }
+    return remember(cached) {
+        cached?.let {
+            MissingGlyphAsset(
+                painter = BitmapPainter(it.bitmap),
+                aspectRatio = it.aspectRatio,
+                isInkMask = it.isInkMask,
+                naturalWidth = it.naturalWidth,
+                naturalHeight = it.naturalHeight,
+            )
+        }
+    }
 }

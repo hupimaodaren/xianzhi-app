@@ -252,6 +252,178 @@ private fun InlineParagraph(
                             }
                         }
                     }
+                    is RichSegment.Fraction -> {
+                        val id = "frac$imgIndex"
+                        imgIndex++
+                        val subSize = (fontSize * 0.72f).coerceAtLeast(10f)
+                        val maxUnits = maxOf(
+                            estimateCellDisplayUnits(seg.numerator),
+                            estimateCellDisplayUnits(seg.denominator),
+                        )
+                        val widthSp = (maxUnits * subSize * 0.56f + 10f).sp
+                        val heightSp = (subSize * 2.55f + 5f).sp
+                        appendInlineContent(id, "${seg.numerator}/${seg.denominator}")
+                        contents[id] = InlineTextContent(
+                            Placeholder(
+                                width = widthSp,
+                                height = heightSp,
+                                placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
+                            ),
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.fillMaxSize().padding(horizontal = 3.dp),
+                            ) {
+                                Text(
+                                    text = seg.numerator,
+                                    style = TextStyle(
+                                        fontSize = subSize.sp,
+                                        lineHeight = (subSize * 1.15f).sp,
+                                        fontFamily = bodyFont,
+                                        color = inkColor,
+                                    ),
+                                    maxLines = 1,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 1.dp)
+                                        .height(1.dp)
+                                        .background(inkColor.copy(alpha = 0.85f)),
+                                )
+                                Text(
+                                    text = seg.denominator,
+                                    style = TextStyle(
+                                        fontSize = subSize.sp,
+                                        lineHeight = (subSize * 1.15f).sp,
+                                        fontFamily = bodyFont,
+                                        color = inkColor,
+                                    ),
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                    is RichSegment.SuperSub -> {
+                        val id = "ss$imgIndex"
+                        imgIndex++
+                        val scriptSize = (fontSize * 0.64f).coerceAtLeast(9f)
+                        val baseUnits = estimateCellDisplayUnits(seg.base)
+                        val scriptUnits = maxOf(
+                            if (seg.sup.isEmpty()) 0 else estimateCellDisplayUnits(seg.sup),
+                            if (seg.sub.isEmpty()) 0 else estimateCellDisplayUnits(seg.sub),
+                        )
+                        val widthSp = (baseUnits * fontSize * 0.58f + scriptUnits * scriptSize * 0.56f + 6f).sp
+                        val heightSp = (fontSize * 1.55f).sp
+                        appendInlineContent(id, "${seg.base}${seg.sup}${seg.sub}")
+                        contents[id] = InlineTextContent(
+                            Placeholder(
+                                width = widthSp,
+                                height = heightSp,
+                                placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
+                            ),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxSize().padding(horizontal = 1.dp),
+                            ) {
+                                Text(
+                                    text = seg.base,
+                                    style = TextStyle(
+                                        fontSize = fontSize.sp,
+                                        fontFamily = bodyFont,
+                                        color = inkColor,
+                                    ),
+                                    maxLines = 1,
+                                )
+                                Column(
+                                    horizontalAlignment = Alignment.Start,
+                                    modifier = Modifier.padding(start = 1.dp),
+                                ) {
+                                    Text(
+                                        text = seg.sup,
+                                        style = TextStyle(
+                                            fontSize = scriptSize.sp,
+                                            lineHeight = (scriptSize * 1.08f).sp,
+                                            fontFamily = bodyFont,
+                                            color = inkColor,
+                                        ),
+                                        maxLines = 1,
+                                    )
+                                    Text(
+                                        text = seg.sub,
+                                        style = TextStyle(
+                                            fontSize = scriptSize.sp,
+                                            lineHeight = (scriptSize * 1.08f).sp,
+                                            fontFamily = bodyFont,
+                                            color = inkColor,
+                                        ),
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    is RichSegment.Summation -> {
+                        val id = "sum$imgIndex"
+                        imgIndex++
+                        val limSize = (fontSize * 0.58f).coerceAtLeast(9f)
+                        val maxUnits = maxOf(
+                            2,
+                            estimateCellDisplayUnits(seg.upper),
+                            estimateCellDisplayUnits(seg.lower),
+                        )
+                        val widthSp = (maxUnits * limSize * 0.65f + 10f).sp
+                        val heightSp = (fontSize * 2.65f).sp
+                        appendInlineContent(id, "∑")
+                        contents[id] = InlineTextContent(
+                            Placeholder(
+                                width = widthSp,
+                                height = heightSp,
+                                placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
+                            ),
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                if (seg.upper.isNotEmpty()) {
+                                    Text(
+                                        text = seg.upper,
+                                        style = TextStyle(
+                                            fontSize = limSize.sp,
+                                            lineHeight = limSize.sp,
+                                            fontFamily = bodyFont,
+                                            color = inkColor,
+                                        ),
+                                        maxLines = 1,
+                                        modifier = Modifier.align(Alignment.TopCenter),
+                                    )
+                                }
+                                Text(
+                                    text = "∑",
+                                    style = TextStyle(
+                                        fontSize = (fontSize * 1.15f).sp,
+                                        lineHeight = (fontSize * 1.15f).sp,
+                                        fontFamily = bodyFont,
+                                        color = inkColor,
+                                    ),
+                                    maxLines = 1,
+                                    modifier = Modifier.align(Alignment.Center),
+                                )
+                                if (seg.lower.isNotEmpty()) {
+                                    Text(
+                                        text = seg.lower,
+                                        style = TextStyle(
+                                            fontSize = limSize.sp,
+                                            lineHeight = limSize.sp,
+                                            fontFamily = bodyFont,
+                                            color = inkColor,
+                                        ),
+                                        maxLines = 1,
+                                        modifier = Modifier.align(Alignment.BottomCenter),
+                                    )
+                                }
+                            }
+                        }
+                    }
                     is RichSegment.MissingGlyphPlaceholder -> {
                         withStyle(SpanStyle(color = missingPlaceholderColor)) {
                             append("□")
@@ -263,22 +435,39 @@ private fun InlineParagraph(
                             imgIndex++
                             val asset = loadedGlyphs[seg.file]
                             val aspect = asset?.aspectRatio ?: 1.0f
-                            val widthSp = (fontSize * 1.15f * aspect).sp
-                            appendInlineContent(id, "[字]")
+                            val isPhoto = asset != null && !asset.isInkMask && asset.naturalHeight >= 70
+                            val hSp = if (isPhoto) (fontSize * 3.8f).sp else glyphHeightSp
+                            val widthSp = if (isPhoto) (fontSize * 3.8f * aspect).sp else (fontSize * 1.15f * aspect).sp
+                            appendInlineContent(id, if (isPhoto) "[图]" else "[字]")
                             contents[id] = InlineTextContent(
                                 Placeholder(
                                     width = widthSp,
-                                    height = glyphHeightSp,
+                                    height = hSp,
                                     placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
                                 ),
                             ) {
                                 if (asset != null) {
                                     Image(
                                         painter = asset.painter,
-                                        contentDescription = "缺字",
+                                        contentDescription = if (isPhoto) "插图" else "缺字",
                                         contentScale = ContentScale.Fit,
-                                        colorFilter = ColorFilter.tint(inkColor),
-                                        modifier = Modifier.fillMaxSize(),
+                                        colorFilter = if (asset.isInkMask) ColorFilter.tint(inkColor) else null,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .then(
+                                                if (isPhoto) {
+                                                    Modifier
+                                                        .padding(end = 4.dp)
+                                                        .clip(RoundedCornerShape(3.dp))
+                                                        .border(
+                                                            0.75.dp,
+                                                            MaterialTheme.colorScheme.outlineVariant,
+                                                            RoundedCornerShape(3.dp),
+                                                        )
+                                                } else {
+                                                    Modifier
+                                                },
+                                            ),
                                     )
                                 }
                             }

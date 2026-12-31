@@ -13,25 +13,26 @@ TOOL_DIR = Path(__file__).resolve().parent
 ROOT = TOOL_DIR.parents[1]
 FONT_PATH = ROOT / "app" / "shared" / "src" / "commonMain" / "resources" / "fonts" / "xianzhi_cjk.ttf"
 SOURCE_FONTS = [
+    ("NotoSans", TOOL_DIR / "NotoSans-Regular.ttf"),
     ("P1", TOOL_DIR / "PlangothicP1-Regular.ttf"),
     ("P2", TOOL_DIR / "PlangothicP2-Regular.ttf"),
     ("BSH", TOOL_DIR / "BabelStoneHan.ttf"),
 ]
 
 
-def expand_font(extra_chars: str) -> set[int]:
+def expand_font(extra_chars: str) -> set:
     base = TTFont(str(FONT_PATH))
     base_cmap = set(base.getBestCmap().keys())
     base_upem = base["head"].unitsPerEm
     base.close()
 
-    wanted = {ord(ch) for ch in extra_chars if ord(ch) >= 0x2000} - base_cmap
+    wanted = {ord(ch) for ch in extra_chars if ord(ch) >= 0x00A0} - base_cmap
     if not wanted:
         print("All requested codepoints already in xianzhi_cjk.ttf!")
         return base_cmap
 
     remaining = set(wanted)
-    plan: list[tuple[str, Path, list[int]]] = []
+    plan = []
     for label, path in SOURCE_FONTS:
         if not remaining or not path.exists():
             continue
@@ -54,7 +55,7 @@ def expand_font(extra_chars: str) -> set[int]:
     with tempfile.TemporaryDirectory() as tmp:
         tmp_dir = Path(tmp)
         merge_inputs = [str(FONT_PATH)]
-        added_all: list[int] = []
+        added_all = []
 
         for label, path, cps in plan:
             tt = TTFont(str(path))

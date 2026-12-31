@@ -8,13 +8,60 @@ import androidx.compose.ui.graphics.painter.Painter
 expect fun rememberFilePainter(path: String): Painter?
 
 /**
- * 缺字小图渲染资产：包含已去除扫描纸底（亮度转 Alpha 墨迹蒙版）的 [painter]
- * 以及真实宽高比 [aspectRatio]（width / height），供阅读页随字号等比缩放且自动适配深浅主题。
+ * 缺字小图渲染资产：
+ * - [isInkMask] 为 true 表示已去扫描纸底的单色墨迹蒙版（随字号等比缩放并按 inkColor 着色）；
+ * - [isInkMask] 为 false 表示彩色/连续色调人像照片或徽标，保留原图色彩与自然尺寸信息。
  */
 data class MissingGlyphAsset(
     val painter: Painter,
     val aspectRatio: Float,
+    val isInkMask: Boolean = true,
+    val naturalWidth: Int = 0,
+    val naturalHeight: Int = 0,
 )
+
+/**
+ * 判断图片是否应转换为透明单色墨迹蒙版（生僻字/符号/白底签名），
+ * 还是保留原色渲染（彩色/黑白人物证件照、彩色企业商标等，避免把人像染成纯黑剪影）。
+ */
+internal fun shouldUseInkMask(pixels: IntArray, width: Int, height: Int): Boolean {
+    if (width <= 0 || height <= 0 || pixels.size < width * height) return true
+    val total = width * height
+    val step = (total / 1200).coerceAtLeast(1)
+    var sampled = 0
+    var colorful = 0
+    var midTone = 0
+    var brightBg = 0
+
+    var i = 0
+    while (i < total) {
+        val p = pixels[i]
+        val a = (p ushr 24) and 0xFF
+        if (a >= 128) {
+            val r = (p ushr 16) and 0xFF
+            val g = (p ushr 8) and 0xFF
+            val b = p and 0xFF
+            val chroma = maxOf(r, g, b) - minOf(r, g, b)
+            val luma = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
+            if (chroma >= 36) colorful++
+            if (luma in 0.22f..0.78f) midTone++
+            if (luma > 0.85f) brightBg++
+            sampled++
+        }
+        i += step
+    }
+    if (sampled == 0) return true
+    // 含明显彩色区域（彩色证件照、彩色商标）→ 保留原色
+    if (colorful.toFloat() / sampled >= 0.04f && (width >= 40 || height >= 40)) return false
+    // 较大尺寸且具备连续灰阶层次、非纯白纸底（黑白人物照等）→ 保留原图灰阶
+    if (width >= 55 && height >= 70 &&
+        midTone.toFloat() / sampled >= 0.22f &&
+        brightBg.toFloat() / sampled < 0.65f
+    ) {
+        return false
+    }
+    return true
+}
 
 /** 从本地缺字小图路径解码并转为透明墨迹蒙版（含内存 LRU 缓存）。 */
 @Composable

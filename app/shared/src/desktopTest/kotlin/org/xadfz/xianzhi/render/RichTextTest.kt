@@ -339,4 +339,26 @@ class RichTextTest {
         val flattened = (1..45).joinToString("┃") { "项$it" }
         assertEquals(null, parseTableParagraph("━━┳━━\n$flattened"))
     }
+
+    @Test
+    fun parsesInlineFormulasFractionSuperSubAndSummation() {
+        val para = "评价公式 Pm=⟦sum:n;;i=1⟧⟦frac:B+C+D;;6⟧，水化学型为⟦ss:C;;Na;;Ⅰ⟧+⟦ss:C;;Na;;Ⅱ⟧。"
+        val segs = parseSegments(para)
+        assertEquals(
+            RichSegment.Summation("n", "i=1"),
+            segs.filterIsInstance<RichSegment.Summation>().single(),
+        )
+        assertEquals(
+            RichSegment.Fraction("B+C+D", "6"),
+            segs.filterIsInstance<RichSegment.Fraction>().single(),
+        )
+        assertEquals(
+            listOf(
+                RichSegment.SuperSub("C", "Na", "Ⅰ"),
+                RichSegment.SuperSub("C", "Na", "Ⅱ"),
+            ),
+            segs.filterIsInstance<RichSegment.SuperSub>(),
+        )
+        assertEquals("评价公式 Pm=∑B+C+D/6，水化学型为CNaⅠ+CNaⅡ。", plainText(para))
+    }
 }

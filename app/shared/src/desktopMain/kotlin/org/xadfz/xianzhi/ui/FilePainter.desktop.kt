@@ -19,7 +19,13 @@ import org.jetbrains.skia.ImageInfo
 import org.xadfz.xianzhi.util.ioDispatcher
 import java.io.File
 
-private class CachedGlyph(val bitmap: ImageBitmap, val aspectRatio: Float)
+private class CachedGlyph(
+    val bitmap: ImageBitmap,
+    val aspectRatio: Float,
+    val isInkMask: Boolean,
+    val naturalWidth: Int,
+    val naturalHeight: Int,
+)
 
 /** 轻量内存 LRU 缓存：避免滚动段落时反复从磁盘解码同一配图/缺字图 */
 private object DesktopBitmapCache {
@@ -84,6 +90,11 @@ private fun decodeMissingGlyphDesktop(path: String): CachedGlyph? {
             val a = raw[idx + 3].toInt() and 0xFF
             pixels[i] = (a shl 24) or (r shl 16) or (g shl 8) or b
         }
+        val useInk = shouldUseInkMask(pixels, w, h)
+        val aspect = (w.toFloat() / h.toFloat()).coerceIn(0.55f, 6.0f)
+        if (!useInk) {
+            return@runCatching CachedGlyph(skiaImg.toComposeImageBitmap(), aspect, false, w, h)
+        }
         convertToInkMaskPixels(pixels, w, h)
         val outBytes = ByteArray(w * h * 4)
         for (i in pixels.indices) {
@@ -98,8 +109,7 @@ private fun decodeMissingGlyphDesktop(path: String): CachedGlyph? {
         outBmp.allocPixels(info)
         outBmp.installPixels(info, outBytes, w * 4)
         val masked = Image.makeFromBitmap(outBmp).toComposeImageBitmap()
-        val aspect = (w.toFloat() / h.toFloat()).coerceIn(0.65f, 6.0f)
-        CachedGlyph(masked, aspect)
+        CachedGlyph(masked, aspect, true, w, h)
     }.getOrNull()
 }
 
@@ -114,5 +124,15 @@ actual fun rememberMissingGlyph(path: String): MissingGlyphAsset? {
             cached = decoded
         }
     }
-    return remember(cached) { cached?.let { MissingGlyphAsset(BitmapPainter(it.bitmap), it.aspectRatio) } }
+    return remember(cached) {
+        cached?.let {
+            MissingGlyphAsset(
+                painter = BitmapPainter(it.bitmap),
+                aspectRatio = it.aspectRatio,
+                isInkMask = it.isInkMask,
+                naturalWidth = it.naturalWidth,
+                naturalHeight = it.naturalHeight,
+            )
+        }
+    }
 }

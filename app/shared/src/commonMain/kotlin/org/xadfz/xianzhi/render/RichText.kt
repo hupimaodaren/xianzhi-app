@@ -13,6 +13,12 @@ sealed interface RichSegment {
     data class Image(val file: String) : RichSegment
     /** 志书编委/人物名单中的悼念黑框人名（⟦box:姓名⟧），正文中以文字加细框渲染，检索与复制均保留姓名 */
     data class BoxedName(val name: String) : RichSegment
+    /** 行内堆叠分式（⟦frac:分子;;分母⟧），如数学/水化学/杂交亲本分式 */
+    data class Fraction(val numerator: String, val denominator: String) : RichSegment
+    /** 行内上下标符号（⟦ss:基;;上标;;下标⟧），如水化学型 C_I^Na、S_I^Na、JZ_R^Y */
+    data class SuperSub(val base: String, val sup: String, val sub: String) : RichSegment
+    /** 行内求和符号（⟦sum:上限;;下限⟧），如 ∑_{i=1}^n */
+    data class Summation(val upper: String, val lower: String) : RichSegment
     /** 上游网页导入损坏的残缺图片标签（如 <IMG src="..." OLDSRC=...>），原图已丢失 */
     data class MissingGlyphPlaceholder(val raw: String) : RichSegment
 }
@@ -29,6 +35,9 @@ sealed interface ParagraphPart {
 
 private val IMG_MARKER = Regex("""⟦img:([^⟧]+)⟧""")
 private val BOX_MARKER = Regex("""⟦box:([^⟧]+)⟧""")
+private val FRAC_MARKER = Regex("""⟦frac:([^⟧]+)⟧""")
+private val SS_MARKER = Regex("""⟦ss:([^⟧]+)⟧""")
+private val SUM_MARKER = Regex("""⟦sum:([^⟧]+)⟧""")
 private val ZHUSHI_TAG = Regex("""<注释([^>]{1,12})>""")
 
 // 文本型悼念黑框人名（如 ┌───┐ / │章　泽│ / └───┘，常见于邮电志、民航志、陕西年鉴）
@@ -50,9 +59,11 @@ private val BROKEN_IMG_TAG = Regex(
     """(?i)(?:<\s*img(?:\s*=[^>\s]+|\b[^>]*?)>|\.jpe?g>\s*src\s*=\s*"[^"]*"\s*oldsrc\s*=[A-Za-z0-9._-]+>|(?<![A-Za-z0-9_])img\s*src\s*=\s*"[^"]*"\s*oldsrc\s*=[A-Za-z0-9._-]+>?|(?<![A-Za-z0-9_])oldsrc\s*=[A-Za-z0-9._-]+>)""",
 )
 
-private val RICH_TOKEN = Regex("""⟦img:([^⟧]+)⟧|⟦box:([^⟧]+)⟧|(${BROKEN_IMG_TAG.pattern})""")
+private val RICH_TOKEN = Regex(
+    """⟦img:([^⟧]+)⟧|⟦box:([^⟧]+)⟧|⟦frac:([^⟧]+)⟧|⟦ss:([^⟧]+)⟧|⟦sum:([^⟧]+)⟧|(${BROKEN_IMG_TAG.pattern})""",
+)
 
-/** 将一段（段落内）切分为 文本/图片/悼念黑框人名/残缺标签占位 序列 */
+/** 将一段（段落内）切分为 文本/图片/悼念黑框人名/行内公式/残缺标签占位 序列 */
 fun parseSegments(paragraph: String): List<RichSegment> {
     val result = mutableListOf<RichSegment>()
     var last = 0
@@ -62,9 +73,27 @@ fun parseSegments(paragraph: String): List<RichSegment> {
         }
         val imgFile = m.groups[1]?.value
         val boxName = m.groups[2]?.value
+        val fracBody = m.groups[3]?.value
+        val ssBody = m.groups[4]?.value
+        val sumBody = m.groups[5]?.value
         when {
             imgFile != null -> result.add(RichSegment.Image(imgFile))
             boxName != null -> result.add(RichSegment.BoxedName(boxName))
+            fracBody != null -> {
+                val parts = fracBody.split(";;", limit = 2)
+                if (parts.size == 2) result.add(RichSegment.Fraction(parts[0], parts[1]))
+                else result.add(RichSegment.Text(fracBody))
+            }
+            ssBody != null -> {
+                val parts = ssBody.split(";;", limit = 3)
+                if (parts.size == 3) result.add(RichSegment.SuperSub(parts[0], parts[1], parts[2]))
+                else result.add(RichSegment.Text(ssBody))
+            }
+            sumBody != null -> {
+                val parts = sumBody.split(";;", limit = 2)
+                if (parts.size == 2) result.add(RichSegment.Summation(parts[0], parts[1]))
+                else result.add(RichSegment.Text("∑"))
+            }
             else -> result.add(RichSegment.MissingGlyphPlaceholder(m.value))
         }
         last = m.range.last + 1
@@ -87,13 +116,23 @@ internal fun isBlockImagePosition(segments: List<RichSegment>, index: Int): Bool
         null -> true
         is RichSegment.Text -> prev.text.isEmpty() || prev.text.last().isWhitespace() || prev.text.last() == '。' || prev.text.last() == '：'
         is RichSegment.Image -> true
-        is RichSegment.BoxedName, is RichSegment.MissingGlyphPlaceholder -> false
+        is RichSegment.BoxedName,
+        is RichSegment.Fraction,
+        is RichSegment.SuperSub,
+        is RichSegment.Summation,
+        is RichSegment.MissingGlyphPlaceholder,
+        -> false
     }
     val afterBoundary = when (next) {
         null -> true
         is RichSegment.Text -> next.text.isEmpty() || next.text.first().isWhitespace()
         is RichSegment.Image -> true
-        is RichSegment.BoxedName, is RichSegment.MissingGlyphPlaceholder -> false
+        is RichSegment.BoxedName,
+        is RichSegment.Fraction,
+        is RichSegment.SuperSub,
+        is RichSegment.Summation,
+        is RichSegment.MissingGlyphPlaceholder,
+        -> false
     }
     return beforeBoundary || afterBoundary
 }
@@ -133,6 +172,9 @@ fun splitParagraphParts(
                 is RichSegment.Text -> seg.text.isNotBlank()
                 is RichSegment.Image,
                 is RichSegment.BoxedName,
+                is RichSegment.Fraction,
+                is RichSegment.SuperSub,
+                is RichSegment.Summation,
                 is RichSegment.MissingGlyphPlaceholder,
                 -> true
             }
@@ -263,12 +305,29 @@ fun soleImage(paragraph: String): String? {
     return m.groupValues[1]
 }
 
-/** 去掉图片标记与残缺图片标签、展开悼念黑框人名及规范注释标记后的纯文本（检索定位与摘要用） */
+/** 去掉图片标记与残缺图片标签、展开悼念黑框人名与行内公式标记后的纯文本（检索定位与摘要用） */
 fun plainText(raw: String): String {
-    var s = BROKEN_IMG_TAG.replace(
-        BOX_MARKER.replace(IMG_MARKER.replace(raw, ""), "$1"),
-        "",
-    )
+    var s = raw
+    if ('⟦' in s) {
+        s = IMG_MARKER.replace(s, "")
+        s = BOX_MARKER.replace(s, "$1")
+        if ("⟦frac:" in s) {
+            s = FRAC_MARKER.replace(s) { m ->
+                val p = m.groupValues[1].split(";;", limit = 2)
+                if (p.size == 2) "${p[0]}/${p[1]}" else m.groupValues[1]
+            }
+        }
+        if ("⟦ss:" in s) {
+            s = SS_MARKER.replace(s) { m ->
+                val p = m.groupValues[1].split(";;", limit = 3)
+                if (p.size == 3) "${p[0]}${p[1]}${p[2]}" else m.groupValues[1]
+            }
+        }
+        if ("⟦sum:" in s) {
+            s = SUM_MARKER.replace(s) { "∑" }
+        }
+    }
+    s = BROKEN_IMG_TAG.replace(s, "")
     if ("&nbsp;" in s) s = s.replace("&nbsp;", " ")
     if ("<注释" in s) s = ZHUSHI_TAG.replace(s, "[$1]")
     return s
