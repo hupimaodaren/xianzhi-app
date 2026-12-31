@@ -2,6 +2,7 @@ package org.xadfz.xianzhi.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -151,6 +153,46 @@ private fun InlineParagraph(
                         extColors.highlightBackground,
                         extColors.onHighlight,
                     )
+                    is RichSegment.BoxedName -> {
+                        val id = "box$imgIndex"
+                        imgIndex++
+                        val boxWidthSp = (fontSize * (seg.name.length * 1.05f + 0.55f)).sp
+                        val boxHeightSp = (fontSize * 1.3f).sp
+                        val boxAnnotated = buildAnnotatedString {
+                            appendHighlightedText(
+                                seg.name,
+                                keyword,
+                                extColors.highlightBackground,
+                                extColors.onHighlight,
+                            )
+                        }
+                        appendInlineContent(id, seg.name)
+                        contents[id] = InlineTextContent(
+                            Placeholder(
+                                width = boxWidthSp,
+                                height = boxHeightSp,
+                                placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
+                            ),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 1.dp, vertical = 1.dp)
+                                    .border(1.dp, inkColor),
+                            ) {
+                                Text(
+                                    text = boxAnnotated,
+                                    style = TextStyle(
+                                        fontSize = (fontSize * 0.92f).sp,
+                                        fontFamily = bodyFont,
+                                        color = inkColor,
+                                    ),
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
                     is RichSegment.MissingGlyphPlaceholder -> {
                         withStyle(SpanStyle(color = missingPlaceholderColor)) {
                             append("□")

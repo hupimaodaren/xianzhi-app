@@ -11,13 +11,15 @@ package org.xadfz.xianzhi.render
 sealed interface RichSegment {
     data class Text(val text: String) : RichSegment
     data class Image(val file: String) : RichSegment
+    /** 志书编委/人物名单中的悼念黑框人名（⟦box:姓名⟧），正文中以文字加细框渲染，检索与复制均保留姓名 */
+    data class BoxedName(val name: String) : RichSegment
     /** 上游网页导入损坏的残缺图片标签（如 <IMG src="..." OLDSRC=...>），原图已丢失 */
     data class MissingGlyphPlaceholder(val raw: String) : RichSegment
 }
 
 /**
  * 单个 `\n\n` 段落拆出的渲染子块：
- * - [Inline]：纯文字 / 内嵌缺字小图 / 缺字占位符
+ * - [Inline]：纯文字 / 内嵌缺字小图 / 悼念黑框人名 / 缺字占位符
  * - [BlockImage]：需要独立成行撑满显示的内容配图
  */
 sealed interface ParagraphPart {
@@ -26,6 +28,7 @@ sealed interface ParagraphPart {
 }
 
 private val IMG_MARKER = Regex("""⟦img:([^⟧]+)⟧""")
+private val BOX_MARKER = Regex("""⟦box:([^⟧]+)⟧""")
 
 /**
  * 匹配上游方志网导入时损坏的残缺图片标签（原图已丢失）：
@@ -39,9 +42,9 @@ private val BROKEN_IMG_TAG = Regex(
     """(?i)(?:<\s*img(?:\s*=[^>\s]+|\b[^>]*?)>|\.jpe?g>\s*src\s*=\s*"[^"]*"\s*oldsrc\s*=[A-Za-z0-9._-]+>|(?<![A-Za-z0-9_])img\s*src\s*=\s*"[^"]*"\s*oldsrc\s*=[A-Za-z0-9._-]+>?|(?<![A-Za-z0-9_])oldsrc\s*=[A-Za-z0-9._-]+>)""",
 )
 
-private val RICH_TOKEN = Regex("""⟦img:([^⟧]+)⟧|(${BROKEN_IMG_TAG.pattern})""")
+private val RICH_TOKEN = Regex("""⟦img:([^⟧]+)⟧|⟦box:([^⟧]+)⟧|(${BROKEN_IMG_TAG.pattern})""")
 
-/** 将一段（段落内）切分为 文本/图片/残缺标签占位 序列 */
+/** 将一段（段落内）切分为 文本/图片/悼念黑框人名/残缺标签占位 序列 */
 fun parseSegments(paragraph: String): List<RichSegment> {
     val result = mutableListOf<RichSegment>()
     var last = 0
@@ -50,10 +53,11 @@ fun parseSegments(paragraph: String): List<RichSegment> {
             result.add(RichSegment.Text(paragraph.substring(last, m.range.first)))
         }
         val imgFile = m.groups[1]?.value
-        if (imgFile != null) {
-            result.add(RichSegment.Image(imgFile))
-        } else {
-            result.add(RichSegment.MissingGlyphPlaceholder(m.value))
+        val boxName = m.groups[2]?.value
+        when {
+            imgFile != null -> result.add(RichSegment.Image(imgFile))
+            boxName != null -> result.add(RichSegment.BoxedName(boxName))
+            else -> result.add(RichSegment.MissingGlyphPlaceholder(m.value))
         }
         last = m.range.last + 1
     }
@@ -75,13 +79,13 @@ internal fun isBlockImagePosition(segments: List<RichSegment>, index: Int): Bool
         null -> true
         is RichSegment.Text -> prev.text.isEmpty() || prev.text.last().isWhitespace() || prev.text.last() == '。' || prev.text.last() == '：'
         is RichSegment.Image -> true
-        is RichSegment.MissingGlyphPlaceholder -> false
+        is RichSegment.BoxedName, is RichSegment.MissingGlyphPlaceholder -> false
     }
     val afterBoundary = when (next) {
         null -> true
         is RichSegment.Text -> next.text.isEmpty() || next.text.first().isWhitespace()
         is RichSegment.Image -> true
-        is RichSegment.MissingGlyphPlaceholder -> false
+        is RichSegment.BoxedName, is RichSegment.MissingGlyphPlaceholder -> false
     }
     return beforeBoundary || afterBoundary
 }
@@ -119,7 +123,10 @@ fun splitParagraphParts(
         val hasVisibleContent = trimmed.any { seg ->
             when (seg) {
                 is RichSegment.Text -> seg.text.isNotBlank()
-                is RichSegment.Image, is RichSegment.MissingGlyphPlaceholder -> true
+                is RichSegment.Image,
+                is RichSegment.BoxedName,
+                is RichSegment.MissingGlyphPlaceholder,
+                -> true
             }
         }
         if (hasVisibleContent) {
@@ -152,6 +159,9 @@ fun soleImage(paragraph: String): String? {
     return m.groupValues[1]
 }
 
-/** 去掉图片标记与残缺图片标签后的纯文本（检索定位与摘要用） */
+/** 去掉图片标记与残缺图片标签、展开悼念黑框人名后的纯文本（检索定位与摘要用） */
 fun plainText(raw: String): String =
-    BROKEN_IMG_TAG.replace(IMG_MARKER.replace(raw, ""), "")
+    BROKEN_IMG_TAG.replace(
+        BOX_MARKER.replace(IMG_MARKER.replace(raw, ""), "$1"),
+        "",
+    )

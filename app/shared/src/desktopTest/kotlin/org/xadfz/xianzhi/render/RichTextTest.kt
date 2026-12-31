@@ -106,4 +106,18 @@ class RichTextTest {
         val raw = """【<IMG src="t00298_00AA.jpg" OLDSRC=t00298_00AA.jpg>河】⟦img:foo.jpg⟧水"""
         assertEquals("【河】水", plainText(raw))
     }
+
+    @Test
+    fun parsesAndExpandsBoxedMourningName() {
+        val raw = "方品贤 ⟦box:王尧坤⟧ 王新荣"
+        assertEquals(
+            listOf(
+                RichSegment.Text("方品贤 "),
+                RichSegment.BoxedName("王尧坤"),
+                RichSegment.Text(" 王新荣"),
+            ),
+            parseSegments(raw),
+        )
+        assertEquals("方品贤 王尧坤 王新荣", plainText(raw))
+    }
 }
