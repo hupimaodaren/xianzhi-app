@@ -274,9 +274,9 @@ class McpProtocol(
         ),
         toolDef(
             name = "search_articles",
-            description = "在西安志全库 14.8 万篇正文中进行大小写敏感子串全文检索（标题命中优先），返回命中总数与上下文片段。",
+            description = "在西安志全库 14.8 万篇正文中进行全文检索（标题命中优先，支持空格分隔多关键词 AND 组合），返回命中总数与上下文片段。",
             properties = MiniJson.obj(
-                "keyword" to MiniJson.obj("type" to "string", "description" to "检索关键词，例如「关中书院」「大雁塔」"),
+                "keyword" to MiniJson.obj("type" to "string", "description" to "检索关键词，支持空格分隔多词，如「关中书院」「西安 城墙」"),
                 "offset" to MiniJson.obj("type" to "integer", "description" to "起始偏移，默认 0"),
                 "limit" to MiniJson.obj("type" to "integer", "description" to "返回条数，1..100，默认 20"),
             ),

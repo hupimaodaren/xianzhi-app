@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.xadfz.xianzhi.search.splitSearchTerms
 
 /**
  * 全站通用构件与格式化工具（对齐 Stitch DESIGN.md）：
@@ -264,7 +265,7 @@ fun CollectionOptionRow(
     }
 }
 
-/** 主题自适应关键词高亮（浅色靛蓝淡底 / 深色深蓝夜读底，全站统一复用） */
+/** 主题自适应关键词高亮（支持空格分隔的多关键词同时高亮，全站统一复用） */
 fun AnnotatedString.Builder.appendHighlightedText(
     text: String,
     keyword: String?,
@@ -275,24 +276,53 @@ fun AnnotatedString.Builder.appendHighlightedText(
         append(text)
         return
     }
+    val terms = splitSearchTerms(keyword)
+    if (terms.isEmpty()) {
+        append(text)
+        return
+    }
+    val style = SpanStyle(
+        background = highlightBg,
+        color = onHighlight,
+        fontWeight = FontWeight.Medium,
+    )
+    if (terms.size == 1) {
+        val term = terms[0]
+        var start = 0
+        while (true) {
+            val idx = text.indexOf(term, start)
+            if (idx < 0) {
+                append(text.substring(start))
+                break
+            }
+            append(text.substring(start, idx))
+            withStyle(style) {
+                append(text.substring(idx, idx + term.length))
+            }
+            start = idx + term.length
+        }
+        return
+    }
     var start = 0
-    while (true) {
-        val idx = text.indexOf(keyword, start)
-        if (idx < 0) {
+    while (start < text.length) {
+        var bestIdx = -1
+        var bestLen = 0
+        for (t in terms) {
+            val idx = text.indexOf(t, start)
+            if (idx >= 0 && (bestIdx < 0 || idx < bestIdx || (idx == bestIdx && t.length > bestLen))) {
+                bestIdx = idx
+                bestLen = t.length
+            }
+        }
+        if (bestIdx < 0) {
             append(text.substring(start))
             break
         }
-        append(text.substring(start, idx))
-        withStyle(
-            SpanStyle(
-                background = highlightBg,
-                color = onHighlight,
-                fontWeight = FontWeight.Medium,
-            ),
-        ) {
-            append(text.substring(idx, idx + keyword.length))
+        if (bestIdx > start) append(text.substring(start, bestIdx))
+        withStyle(style) {
+            append(text.substring(bestIdx, bestIdx + bestLen))
         }
-        start = idx + keyword.length
+        start = bestIdx + bestLen
     }
 }
 

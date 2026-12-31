@@ -140,4 +140,13 @@ class QueriesSearchPageTest {
         val half = text.size / 2
         assertEquals(-1, BodyReader.bytesIndexOf(text, 0, half, "关中书院".encodeToByteArray()))
     }
+
+    @Test
+    fun multiKeywordSearchRequiresAllTermsAcrossTitleAndBody() {
+        // 篇目 1..6 正文为 "前文\n含有关键词的行i\n后文"；篇目 7 标题含 "关键词"，正文为 "正文没有该词"
+        assertEquals(listOf(3L), queries.search("关键词 行3", 10).map { it.id })
+        assertEquals(listOf(7L), queries.search("关键词 没有该词", 10).map { it.id })
+        assertEquals(0, queries.countHits("关键词 不存在的词"))
+        assertEquals(6, queries.countHits("前文 后文"))
+    }
 }

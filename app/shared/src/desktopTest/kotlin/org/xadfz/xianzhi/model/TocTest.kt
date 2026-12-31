@@ -117,4 +117,22 @@ class TocTest {
         assertEquals(2, (g as TocGroup).children.size)
         assertEquals(flat.map { it.key }.distinct().size, flat.size)
     }
+
+    @Test
+    fun filterTocMatchesLeavesAndPreservesHierarchy() {
+        val toc = buildToc(listOf(
+            art(1, "水利工程", "经济", "农业"),
+            art(2, "畜牧养殖", "经济", "农业"),
+            art(3, "城墙修筑", "城建"),
+        ))
+        val filtered = filterToc(toc, "水利")
+        assertEquals(1, filtered.size)
+        val econ = filtered.single() as TocGroup
+        assertEquals("经济", econ.title)
+        assertEquals(1, econ.leafCount)
+        val agri = econ.children.single() as TocGroup
+        assertEquals("农业", agri.title)
+        assertEquals(1, agri.children.size)
+        assertEquals("水利工程", (agri.children.single() as TocLeaf).title)
+    }
 }

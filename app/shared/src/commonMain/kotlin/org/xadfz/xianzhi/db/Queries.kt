@@ -12,6 +12,7 @@ import org.xadfz.xianzhi.model.Category
 import org.xadfz.xianzhi.model.Neighbor
 import org.xadfz.xianzhi.model.SearchHit
 import org.xadfz.xianzhi.search.SearchSnippet
+import org.xadfz.xianzhi.search.splitSearchTerms
 import org.xadfz.xianzhi.util.cpuCoreCount
 
 /**
@@ -166,6 +167,8 @@ class Queries(private val db: Db) {
         val book: String,
         val off: Int,
         val nb: Int,
+        /** 多词检索时记录尚未在标题中命中的词项掩码（bit k = 1 表示需在正文中匹配第 k 个词） */
+        val missingMask: Int = 1,
     )
 
     /** 检索命中的轻量候选：正文按需解压，仅返回条目才构建片段 */
@@ -194,15 +197,18 @@ class Queries(private val db: Db) {
     )
 
     /**
-     * 全库扫描：
-     * 1. 先查 371 行 books 映射，再流式遍历 arts 区分标题命中与待正文扫描的按块候选；
+     * 全库扫描（支持空格分隔的多关键词 AND 检索）：
+     * 1. 先查 371 行 books 映射，再流式遍历 arts 区分标题全命中与待正文扫描的按块候选；
      * 2. 流式读取 blocks 表送入有界通道，由多核协程并行 zlib 零分配解压 + Horspool 整块预筛；
-     * 3. 整块未命中直接跳过整块全部篇目，命中块仅复核重叠区间的篇目；
-     * 4. 正文命中按 id 归并排序，与 `ORDER BY (instr(title,kw)>0) DESC, id` 逐条一致。
+     * 3. 单关键词走零分配单匹配器极速路径；多关键词先按块预筛各词首次命中位，整块缺词直接 O(1) 跳过；
+     * 4. 正文命中按 id 归并排序，与 `ORDER BY titleHit DESC, id ASC` 逐条一致。
      */
     private fun scan(keyword: String): List<Hit> {
         scanCache?.let { if (it.keyword == keyword) return it.hits }
-        val matcher = ByteMatcher(keyword.encodeToByteArray())
+        val terms = splitSearchTerms(keyword).take(30)
+        if (terms.isEmpty()) return emptyList()
+        val matchers = Array(terms.size) { ByteMatcher(terms[it].encodeToByteArray()) }
+        val singleTerm = terms.size == 1
 
         // 1. 轻量加载书目元数据（仅数百行），避免在 14.8 万篇扫描中反复 JOIN 复制字符串
         val books = HashMap<String, BookMeta>(512)
@@ -210,7 +216,7 @@ class Queries(private val db: Db) {
             books[r.getString(0).orEmpty()] = BookMeta(r.getString(1).orEmpty(), r.getString(2).orEmpty())
         }
 
-        // 2. 流式遍历篇目元数据：标题命中直接收集，其余按 blk 聚组
+        // 2. 流式遍历篇目元数据：标题命中全部关键词直接收集，其余记录缺失词掩码后按 blk 聚组
         val titleHits = ArrayList<Hit>()
         val byBlock = HashMap<Int, ArrayList<Candidate>>(4096)
         db.queryEach("SELECT id, title, book, blk, off, nb FROM arts ORDER BY id") { r ->
@@ -221,10 +227,22 @@ class Queries(private val db: Db) {
             val off = r.getInt(4)
             val nb = r.getInt(5)
             val meta = books[bookId] ?: return@queryEach
-            if (keyword in title) {
-                titleHits.add(Hit(id, title, bookId, meta.title, meta.cat, blk, off, nb))
-            } else if (nb > 0) {
-                byBlock.getOrPut(blk) { ArrayList(48) }.add(Candidate(id, title, bookId, off, nb))
+            if (singleTerm) {
+                if (terms[0] in title) {
+                    titleHits.add(Hit(id, title, bookId, meta.title, meta.cat, blk, off, nb))
+                } else if (nb > 0) {
+                    byBlock.getOrPut(blk) { ArrayList(48) }.add(Candidate(id, title, bookId, off, nb, 1))
+                }
+            } else {
+                var missing = 0
+                for (k in terms.indices) {
+                    if (terms[k] !in title) missing = missing or (1 shl k)
+                }
+                if (missing == 0) {
+                    titleHits.add(Hit(id, title, bookId, meta.title, meta.cat, blk, off, nb))
+                } else if (nb > 0) {
+                    byBlock.getOrPut(blk) { ArrayList(48) }.add(Candidate(id, title, bookId, off, nb, missing))
+                }
             }
         }
 
@@ -242,19 +260,54 @@ class Queries(private val db: Db) {
             val jobs = List(workers) { idx ->
                 launch(Dispatchers.Default) {
                     val local = workerHits[idx]
+                    val blockFirst = IntArray(matchers.size)
                     for ((blk, compressed) in channel) {
                         val candidates = byBlock[blk] ?: continue
                         withInflatedZlib(compressed) { raw, len ->
-                            // 整块预筛：约 90%+ 的块不含关键词，一次检查跳过全块数十篇
-                            val firstHit = matcher.indexOf(raw, 0, len)
-                            if (firstHit < 0) return@withInflatedZlib
-                            for (c in candidates) {
-                                val end = minOf(c.off + c.nb, len)
-                                if (end <= firstHit) continue
-                                val searchFrom = if (c.off < firstHit) firstHit else c.off
-                                if (matcher.indexOf(raw, searchFrom, end) >= 0) {
-                                    val meta = books[c.book] ?: continue
-                                    local.add(Hit(c.id, c.title, c.book, meta.title, meta.cat, blk, c.off, c.nb))
+                            if (singleTerm) {
+                                // 整块预筛：约 90%+ 的块不含关键词，一次检查跳过全块数十篇
+                                val firstHit = matchers[0].indexOf(raw, 0, len)
+                                if (firstHit < 0) return@withInflatedZlib
+                                for (c in candidates) {
+                                    val end = minOf(c.off + c.nb, len)
+                                    if (end <= firstHit) continue
+                                    val searchFrom = if (c.off < firstHit) firstHit else c.off
+                                    if (matchers[0].indexOf(raw, searchFrom, end) >= 0) {
+                                        val meta = books[c.book] ?: continue
+                                        local.add(Hit(c.id, c.title, c.book, meta.title, meta.cat, blk, c.off, c.nb))
+                                    }
+                                }
+                            } else {
+                                // 整块预筛各词首次出现位置，并统计本块出现的词掩码
+                                var blockPresentMask = 0
+                                for (k in matchers.indices) {
+                                    val pos = matchers[k].indexOf(raw, 0, len)
+                                    blockFirst[k] = pos
+                                    if (pos >= 0) blockPresentMask = blockPresentMask or (1 shl k)
+                                }
+                                if (blockPresentMask == 0) return@withInflatedZlib
+                                for (c in candidates) {
+                                    // 若某缺失词整块都未出现，直接 O(1) 淘汰
+                                    if ((c.missingMask and blockPresentMask) != c.missingMask) continue
+                                    val end = minOf(c.off + c.nb, len)
+                                    var ok = true
+                                    for (k in matchers.indices) {
+                                        if ((c.missingMask and (1 shl k)) == 0) continue
+                                        val firstHit = blockFirst[k]
+                                        if (end <= firstHit) {
+                                            ok = false
+                                            break
+                                        }
+                                        val searchFrom = if (c.off < firstHit) firstHit else c.off
+                                        if (matchers[k].indexOf(raw, searchFrom, end) < 0) {
+                                            ok = false
+                                            break
+                                        }
+                                    }
+                                    if (ok) {
+                                        val meta = books[c.book] ?: continue
+                                        local.add(Hit(c.id, c.title, c.book, meta.title, meta.cat, blk, c.off, c.nb))
+                                    }
                                 }
                             }
                         }

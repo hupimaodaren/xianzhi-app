@@ -266,7 +266,19 @@ private fun parseBoxTable(lines: List<String>): ParsedTable? {
 
     // 计算全表标准列数与列边界（取最常见且最大的列数所在行的垂直线坐标）
     val maxCols = mergedRows.maxOf { it.cells.size }
-    if (maxCols < 2) return null
+    // 防御 OCR 折行压扁的畸形单行（如 1×67 列）：列数上限 40，且超过 8 列的表至少须有 2 行
+    if (maxCols > 40) return null
+    if (mergedRows.size < 2 && maxCols > 8) return null
+    if (maxCols < 2) {
+        // 允许封闭式单列多层卡片框（如土壤剖面图 ┏━┓ / ┃耕层┃ / ┣━┫ / ┃心土层┃ / ┗━┛）
+        val firstTrim = tableLines.first().trim()
+        val lastTrim = tableLines.last().trim()
+        val isEnclosedCard = !openSided &&
+            mergedRows.size >= 2 &&
+            (firstTrim.startsWith('┏') || firstTrim.startsWith('┌') || firstTrim.startsWith('╔')) &&
+            (lastTrim.startsWith('┗') || lastTrim.startsWith('└') || lastTrim.startsWith('╚'))
+        if (!isEnclosedCard) return null
+    }
     val refRow = mergedRows.first { it.cells.size == maxCols }
     // 列边界共 maxCols + 1 个显示坐标
     val boundaries = IntArray(maxCols + 1)

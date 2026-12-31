@@ -29,6 +29,14 @@ sealed interface ParagraphPart {
 
 private val IMG_MARKER = Regex("""⟦img:([^⟧]+)⟧""")
 private val BOX_MARKER = Regex("""⟦box:([^⟧]+)⟧""")
+private val ZHUSHI_TAG = Regex("""<注释([^>]{1,12})>""")
+
+// 文本型悼念黑框人名（如 ┌───┐ / │章　泽│ / └───┘，常见于邮电志、民航志、陕西年鉴）
+private val ASCII_BOX_TOP_ONLY = Regex("""^[ \t\u3000]*(?:[┌┏][─━]{1,10}[┐┓][ \t\u3000]*)+$""")
+private val ASCII_BOX_TOP_TAIL = Regex("""[ \t\u3000]+(?:[┌┏][─━]{1,10}[┐┓][ \t\u3000]*)+$""")
+private val ASCII_BOX_BOT_ONLY = Regex("""^[ \t\u3000]*(?:[└┗][─━]{1,10}[┘┛][ \t\u3000]*)+$""")
+private val ASCII_BOX_NAME_CELL = Regex("""[│┃][ \t\u3000]*([\u4E00-\u9FFF](?:[ \t\u3000]*[\u4E00-\u9FFF]){1,3})[ \t\u3000]*[│┃]""")
+private val INTERNAL_SPACES = Regex("""[ \t\u3000]+""")
 
 /**
  * 匹配上游方志网导入时损坏的残缺图片标签（原图已丢失）：
@@ -149,17 +157,81 @@ fun splitParagraphParts(
 }
 
 /**
+ * 规整段落中的上游残余排版标记：
+ * 1. 将 2~3 行文本拼框悼念人名（`┌───┐ / │章　泽│ / └───┘`）转为内嵌 `⟦box:章泽⟧`；
+ * 2. 将 `<注释①>` 规整为 `[①]`、将 HTML 实体 `&nbsp;` 还原为空格。
+ * 快速路径：若不含特征字符则零分配原样返回。
+ */
+internal fun normalizeParagraphText(paragraph: String): String {
+    var text = paragraph
+    if ("&nbsp;" in text) {
+        text = text.replace("&nbsp;", " ")
+    }
+    if ("<注释" in text) {
+        text = ZHUSHI_TAG.replace(text, "[$1]")
+    }
+    if ('└' in text || '┗' in text) {
+        text = collapseAsciiMourningBoxes(text)
+    }
+    return text
+}
+
+internal fun collapseAsciiMourningBoxes(paragraph: String): String {
+    if ('│' !in paragraph && '┃' !in paragraph) return paragraph
+    val rawLines = paragraph.split('\n').toMutableList()
+    if (rawLines.size < 2) return paragraph
+
+    val removeLine = BooleanArray(rawLines.size)
+    var changed = false
+
+    for (i in rawLines.indices) {
+        val line = rawLines[i]
+        if ('│' !in line && '┃' !in line) continue
+        // 必须是独立悼念框：下一行应是纯底框线（└─┘ / ┗━┛，不含 ┴/┻）
+        val hasBottom = i + 1 < rawLines.size && ASCII_BOX_BOT_ONLY.matches(rawLines[i + 1])
+        val hasTopOnly = i > 0 && ASCII_BOX_TOP_ONLY.matches(rawLines[i - 1])
+        val hasTopTail = i > 0 && !hasTopOnly && ASCII_BOX_TOP_TAIL.containsMatchIn(rawLines[i - 1])
+        if (!hasBottom && !hasTopOnly) continue
+        if (!ASCII_BOX_NAME_CELL.containsMatchIn(line)) continue
+
+        val replaced = ASCII_BOX_NAME_CELL.replace(line) { m ->
+            val name = INTERNAL_SPACES.replace(m.groupValues[1], "")
+            "⟦box:$name⟧"
+        }.replace("⟧⟦box:", "⟧ ⟦box:")
+        if (replaced != line) {
+            rawLines[i] = replaced
+            if (hasBottom) removeLine[i + 1] = true
+            if (hasTopOnly) removeLine[i - 1] = true
+            else if (hasTopTail) {
+                rawLines[i - 1] = ASCII_BOX_TOP_TAIL.replace(rawLines[i - 1], "")
+            }
+            changed = true
+        }
+    }
+
+    if (!changed) return paragraph
+    val out = StringBuilder(paragraph.length)
+    for (i in rawLines.indices) {
+        if (removeLine[i]) continue
+        if (out.isNotEmpty()) out.append('\n')
+        out.append(rawLines[i])
+    }
+    return out.toString().trim()
+}
+
+/**
  * 正文按 \n\n 拆为非空段落。
  * - 自动过滤文末残留的 Markdown 分隔线（`---`，见于新版西安市志及各区年鉴近 2 万篇条目）；
  * - 若相邻两段同属同一 Unicode 框线表（部分志书行间被空行打断），自动合并为同一段落，
- *   以便表格渲染器将其作为一张完整表格渲染。
+ *   以便表格渲染器将其作为一张完整表格渲染；
+ * - 规整文本型悼念黑框人名与 `<注释①>` / `&nbsp;` 残余标记。
  */
 fun splitParagraphs(body: String): List<String> {
     val raw = body.split("\n\n").map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
     while (raw.isNotEmpty() && raw.last() == "---") {
         raw.removeAt(raw.lastIndex)
     }
-    if (raw.size <= 1) return raw
+    if (raw.isEmpty()) return emptyList()
     val merged = ArrayList<String>(raw.size)
     for (p in raw) {
         if (merged.isNotEmpty() && shouldMergeBoxTableParagraphs(merged.last(), p)) {
@@ -167,6 +239,9 @@ fun splitParagraphs(body: String): List<String> {
         } else {
             merged.add(p)
         }
+    }
+    for (i in merged.indices) {
+        merged[i] = normalizeParagraphText(merged[i])
     }
     return merged
 }
@@ -188,9 +263,13 @@ fun soleImage(paragraph: String): String? {
     return m.groupValues[1]
 }
 
-/** 去掉图片标记与残缺图片标签、展开悼念黑框人名后的纯文本（检索定位与摘要用） */
-fun plainText(raw: String): String =
-    BROKEN_IMG_TAG.replace(
+/** 去掉图片标记与残缺图片标签、展开悼念黑框人名及规范注释标记后的纯文本（检索定位与摘要用） */
+fun plainText(raw: String): String {
+    var s = BROKEN_IMG_TAG.replace(
         BOX_MARKER.replace(IMG_MARKER.replace(raw, ""), "$1"),
         "",
     )
+    if ("&nbsp;" in s) s = s.replace("&nbsp;", " ")
+    if ("<注释" in s) s = ZHUSHI_TAG.replace(s, "[$1]")
+    return s
+}

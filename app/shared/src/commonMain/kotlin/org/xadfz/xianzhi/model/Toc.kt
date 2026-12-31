@@ -160,6 +160,41 @@ fun allGroupKeys(nodes: List<TocNode>): Set<String> {
 }
 
 /**
+ * 按关键词过滤目录树（支持空格分隔多词 AND 匹配，大小写不敏感）：
+ * - 分组标题命中时保留整个分组及其下级；
+ * - 否则仅保留含命中子孙的分组，并更新命中篇数计数。
+ */
+fun filterToc(nodes: List<TocNode>, query: String): List<TocNode> {
+    val terms = query.trim().split(Regex("""[\s\u3000]+""")).filter { it.isNotEmpty() }
+    if (terms.isEmpty()) return nodes
+
+    fun matches(title: String): Boolean =
+        terms.all { t -> title.contains(t, ignoreCase = true) }
+
+    fun walk(list: List<TocNode>): List<TocNode> {
+        val out = ArrayList<TocNode>()
+        for (n in list) {
+            when (n) {
+                is TocLeaf -> if (matches(n.title)) out.add(n)
+                is TocGroup -> {
+                    if (matches(n.title)) {
+                        out.add(n)
+                    } else {
+                        val kids = walk(n.children)
+                        if (kids.isNotEmpty()) {
+                            val count = kids.sumOf { if (it is TocGroup) it.leafCount else 1 }
+                            out.add(n.copy(children = kids, leafCount = count))
+                        }
+                    }
+                }
+            }
+        }
+        return out
+    }
+    return walk(nodes)
+}
+
+/**
  * 篇目展开状态的进程内记忆：同一部书在层级间来回（进正文再返回、切 Tab）时
  * 保留用户的展开选择；进程重启恢复默认（仅根级展开）。
  */

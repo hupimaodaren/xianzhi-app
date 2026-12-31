@@ -407,7 +407,7 @@ fun SearchScreen(
                         glyph = "检",
                         title = if (session.searched) "未检索到相关篇目" else "输入关键词，全库检索志书文献",
                         hint = if (session.searched) "请尝试更换或精简关键词"
-                        else "可试试：关中书院 · 大雁塔 · 城墙 · 咸阳",
+                        else "支持空格多词组合检索：西安 城墙 · 关中书院 · 大雁塔",
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

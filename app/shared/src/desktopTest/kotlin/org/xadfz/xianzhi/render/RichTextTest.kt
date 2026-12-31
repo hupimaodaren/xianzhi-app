@@ -282,4 +282,61 @@ class RichTextTest {
         val body = "第一段正文。\n\n第二段正文。\n\n---"
         assertEquals(listOf("第一段正文。", "第二段正文。"), splitParagraphs(body))
     }
+
+    @Test
+    fun collapsesAsciiMourningBoxesToInlineBoxMarker() {
+        val body = """
+            　　　　　　　　　　　  ┌───┐┌───┐
+            名誉副主任委员  张剑霄  │高元白││蔡颐年│  杨春霖  陈怀孝
+            　　　　　　　　　　　  └───┘└───┘
+        """.trimIndent()
+        val paras = splitParagraphs(body)
+        assertEquals(1, paras.size)
+        assertEquals("名誉副主任委员  张剑霄  ⟦box:高元白⟧ ⟦box:蔡颐年⟧  杨春霖  陈怀孝", paras[0])
+        val segs = parseSegments(paras[0])
+        assertEquals(
+            listOf("高元白", "蔡颐年"),
+            segs.filterIsInstance<RichSegment.BoxedName>().map { it.name },
+        )
+    }
+
+    @Test
+    fun collapsesAsciiMourningBoxWithCaptionTailAndSpacedName() {
+        val body = """
+            《陕西省志·邮电志》合影  ┌───┐
+            编辑人员：刘德明│赵 青年│张仲考
+            　　　　　　　　  └───┘
+        """.trimIndent()
+        val paras = splitParagraphs(body)
+        assertEquals(1, paras.size)
+        assertEquals("《陕西省志·邮电志》合影\n编辑人员：刘德明⟦box:赵青年⟧张仲考", paras[0])
+    }
+
+    @Test
+    fun normalizesZhushiTagsAndNbsp() {
+        val paras = splitParagraphs("农业劳模名录<注释①>&nbsp;正文")
+        assertEquals(listOf("农业劳模名录[①] 正文"), paras)
+        assertEquals("农业劳模名录[①] 正文", plainText("农业劳模名录<注释①>&nbsp;正文"))
+    }
+
+    @Test
+    fun parsesEnclosedSingleColumnBoxCardAndRejectsFlattenedMonsterRow() {
+        val card = """
+            ┏━━━━━━┓
+            ┃    耕层    ┃
+            ┣━━━━━━┫
+            ┃    心土层  ┃
+            ┣━━━━━━┫
+            ┃    底土层  ┃
+            ┗━━━━━━┛
+        """.trimIndent()
+        val t = parseTableParagraph(card)!!
+        assertEquals(1, t.colCount)
+        assertEquals(3, t.rows.size)
+        assertEquals(listOf("耕层", "心土层", "底土层"), t.rows.map { it.cells[0].text })
+
+        // 压扁到单行的畸形超宽表（>40 列或单行 >8 列）应返回 null
+        val flattened = (1..45).joinToString("┃") { "项$it" }
+        assertEquals(null, parseTableParagraph("━━┳━━\n$flattened"))
+    }
 }

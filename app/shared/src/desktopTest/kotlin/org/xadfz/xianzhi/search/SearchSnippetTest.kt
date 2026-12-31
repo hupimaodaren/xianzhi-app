@@ -101,4 +101,27 @@ class SearchSnippetTest {
         assertEquals(longCtx, snip.lines[2])
         assertEquals("短命中行", snip.lines[1])
     }
+
+    @Test
+    fun unwrapsBoxMarkersAndCleansTableBordersInSnippets() {
+        val body = """
+            ┏━━━┳━━━┓
+            ┃ 姓名 ┃ 职务 ┃
+            ┣━━━╋━━━┫
+            ┃ ⟦box:章泽⟧ ┃ 主任 ┃
+            ┗━━━┻━━━┛
+            ---
+        """.trimIndent()
+        val snip = SearchSnippet.build(body, "章泽")!!
+        assertEquals(listOf("姓名 职务", "章泽 主任"), snip.lines)
+        assertEquals(1, snip.hitLine)
+    }
+
+    @Test
+    fun multiTermSnippetPrefersLineContainingAllTerms() {
+        val body = "前文仅提西安\n另起一行提到西安与城墙的修筑历史\n后文仅提城墙"
+        val snip = SearchSnippet.build(body, "西安 城墙")!!
+        assertEquals(1, snip.hitLine)
+        assertEquals("另起一行提到西安与城墙的修筑历史", snip.lines[snip.hitLine])
+    }
 }

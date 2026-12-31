@@ -28,6 +28,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -67,14 +68,17 @@ import org.xadfz.xianzhi.model.TocGroup
 import org.xadfz.xianzhi.model.TocLeaf
 import org.xadfz.xianzhi.model.allGroupKeys
 import org.xadfz.xianzhi.model.buildToc
+import org.xadfz.xianzhi.model.filterToc
 import org.xadfz.xianzhi.model.flattenToc
 import org.xadfz.xianzhi.ui.AppNavigator
 import org.xadfz.xianzhi.ui.CountBadge
 import org.xadfz.xianzhi.ui.LocalIcons
+import org.xadfz.xianzhi.ui.LocalXianzhiColors
 import org.xadfz.xianzhi.ui.OutlinedBackButton
 import org.xadfz.xianzhi.ui.Route
 import org.xadfz.xianzhi.ui.SealBadge
 import org.xadfz.xianzhi.ui.SubtleActionButton
+import org.xadfz.xianzhi.ui.buildHighlightedText
 import org.xadfz.xianzhi.ui.comfortableSidePadding
 import org.xadfz.xianzhi.ui.formatCount
 import org.xadfz.xianzhi.util.ioDispatcher
@@ -664,7 +668,11 @@ private fun ArticleListScreen(
         value = withContext(ioDispatcher) { container.queries.articlesOfBook(bookId) }
     }
     val toc = remember(articles) { articles?.let { buildToc(it) } }
-    val allKeys = remember(toc) { toc?.let { allGroupKeys(it) } ?: emptySet() }
+    var tocFilter by remember(bookId) { mutableStateOf("") }
+    val filteredToc = remember(toc, tocFilter) {
+        toc?.let { if (tocFilter.isBlank()) it else filterToc(it, tocFilter) }
+    }
+    val allKeys = remember(filteredToc) { filteredToc?.let { allGroupKeys(it) } ?: emptySet() }
     var expanded by remember(bookId, toc) {
         mutableStateOf(toc?.let { TocExpansionMemory.load(bookId, it) } ?: emptySet())
     }
@@ -674,13 +682,15 @@ private fun ArticleListScreen(
     }
 
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        val readyToc = toc
+        val readyToc = filteredToc
         if (articles == null || readyToc == null) {
             LoadingBox()
             return@Surface
         }
-        val flat = remember(readyToc, expanded) { flattenToc(readyToc, expanded) }
+        val activeExpanded = if (tocFilter.isNotBlank()) allKeys else expanded
+        val flat = remember(readyToc, activeExpanded) { flattenToc(readyToc, activeExpanded) }
         val hairline = MaterialTheme.colorScheme.outlineVariant
+        val extColors = LocalXianzhiColors.current
 
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val isCompact = maxWidth < 600.dp
@@ -692,7 +702,7 @@ private fun ArticleListScreen(
                     sidePadding = side,
                     onBack = onBack,
                     actions = {
-                        if (allKeys.isNotEmpty()) {
+                        if (allKeys.isNotEmpty() && tocFilter.isBlank()) {
                             SubtleActionButton(
                                 onClick = { updateExpanded(allKeys) },
                                 enabled = expanded.size < allKeys.size,
@@ -719,14 +729,35 @@ private fun ArticleListScreen(
                         }
                     },
                 )
+                if (articles!!.size >= 15) {
+                    val matchedLeaves = remember(readyToc, tocFilter) {
+                        if (tocFilter.isBlank()) articles!!.size
+                        else readyToc.sumOf { if (it is TocGroup) it.leafCount else 1 }
+                    }
+                    TocFilterBar(
+                        query = tocFilter,
+                        matchedCount = matchedLeaves,
+                        sidePadding = side,
+                        onQueryChange = { tocFilter = it },
+                    )
+                }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = side, end = side, top = 16.dp, bottom = 32.dp),
                 ) {
+                    if (flat.isEmpty() && tocFilter.isNotBlank()) {
+                        item(key = "toc-empty") {
+                            Text(
+                                "目录中未找到包含「${tocFilter.trim()}」的篇目",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 24.dp),
+                            )
+                        }
+                    }
                     itemsIndexed(flat, key = { _, it -> it.key }) { idx, node ->
                         val isFirst = idx == 0
-                        val isLast = idx == flat.lastIndex
                         val borderMod = Modifier
                             .fillMaxWidth()
                             .drawBehind {
@@ -739,7 +770,7 @@ private fun ArticleListScreen(
                             }
                         when (node) {
                             is TocGroup -> {
-                                val open = node.key in expanded
+                                val open = node.key in activeExpanded
                                 val indent = ((node.level - 1) * 18).dp
                                 Surface(
                                     modifier = borderMod,
@@ -750,9 +781,11 @@ private fun ArticleListScreen(
                                         Modifier
                                             .fillMaxWidth()
                                             .clickable {
-                                                updateExpanded(
-                                                    if (open) expanded - node.key else expanded + node.key,
-                                                )
+                                                if (tocFilter.isBlank()) {
+                                                    updateExpanded(
+                                                        if (open) expanded - node.key else expanded + node.key,
+                                                    )
+                                                }
                                             }
                                             .padding(
                                                 start = 14.dp + indent,
@@ -771,7 +804,13 @@ private fun ArticleListScreen(
                                         )
                                         Spacer(Modifier.width(8.dp))
                                         Text(
-                                            node.title,
+                                            if (tocFilter.isBlank()) androidx.compose.ui.text.AnnotatedString(node.title)
+                                            else buildHighlightedText(
+                                                node.title,
+                                                tocFilter,
+                                                extColors.highlightBackground,
+                                                extColors.onHighlight,
+                                            ),
                                             style = if (node.level == 1) MaterialTheme.typography.titleMedium
                                             else MaterialTheme.typography.titleSmall,
                                             color = MaterialTheme.colorScheme.onSurface,
@@ -829,7 +868,13 @@ private fun ArticleListScreen(
                                         }
                                         Column(Modifier.weight(1f)) {
                                             Text(
-                                                a.title,
+                                                if (tocFilter.isBlank()) androidx.compose.ui.text.AnnotatedString(a.title)
+                                                else buildHighlightedText(
+                                                    a.title,
+                                                    tocFilter,
+                                                    extColors.highlightBackground,
+                                                    extColors.onHighlight,
+                                                ),
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.onSurface,
                                             )
@@ -851,6 +896,88 @@ private fun ArticleListScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TocFilterBar(
+    query: String,
+    matchedCount: Int,
+    sidePadding: Dp,
+    onQueryChange: (String) -> Unit,
+) {
+    val hairline = MaterialTheme.colorScheme.outlineVariant
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                drawRect(hairline, Offset(0f, size.height - 1f), Size(size.width, 1f))
+            },
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = sidePadding, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().height(34.dp),
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Row(
+                    Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Filled.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (query.isEmpty()) {
+                            Text(
+                                "筛选本书目录篇目…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        BasicTextField(
+                            value = query,
+                            onValueChange = onQueryChange,
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (query.isNotBlank()) {
+                        Text(
+                            "${formatCount(matchedCount)} 篇",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(end = 4.dp),
+                        )
+                        IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(26.dp)) {
+                            Icon(
+                                Icons.Filled.Clear,
+                                contentDescription = "清除筛选",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(15.dp),
+                            )
                         }
                     }
                 }
